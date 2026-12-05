@@ -37,8 +37,7 @@ export async function uploadToR2(
   });
 
   if (initRes.status === 401) {
-    window.location.href = '/login';
-    throw new ApiError(401, 'نشست منقضی شده است');
+    throw new ApiError(401, 'احراز هویت ناموفق بود — دوباره وارد شوید');
   }
 
   let initData: any = null;
@@ -88,8 +87,7 @@ export async function uploadToR2(
   });
 
   if (completeRes.status === 401) {
-    window.location.href = '/login';
-    throw new ApiError(401, 'نشست منقضی شده است');
+    throw new ApiError(401, 'احراز هویت ناموفق بود — دوباره وارد شوید');
   }
 
   let completeData: any = null;
@@ -114,8 +112,7 @@ function putChunk(uploadId: string, n: number, blob: Blob): Promise<string> {
     xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
     xhr.onload = () => {
       if (xhr.status === 401) {
-        window.location.href = '/login';
-        reject(new ApiError(401, 'نشست منقضی شده است'));
+        reject(new ApiError(401, 'احراز هویت ناموفق بود — دوباره وارد شوید'));
         return;
       }
       if (xhr.status >= 200 && xhr.status < 300) {

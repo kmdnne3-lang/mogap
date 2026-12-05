@@ -14,7 +14,6 @@ const EMPTY: AppSettings = {
   app_logo: '',
   home_sections: '["slider","featured","latest_movies","latest_series","top","editor_pick"]',
   two_fa_enabled: '0',
-  login_max_attempts: '5',
 };
 
 export default function Settings() {
@@ -72,7 +71,6 @@ export default function Settings() {
         app_logo: form.app_logo,
         home_sections: JSON.stringify(sections),
         two_fa_enabled: form.two_fa_enabled,
-        login_max_attempts: form.login_max_attempts,
       });
       toast('تنظیمات ذخیره شد', 'success');
     } catch (e: any) {
@@ -223,17 +221,8 @@ export default function Settings() {
             <span className="text-sm text-zinc-400">{twoFa ? 'فعال' : 'غیرفعال'}</span>
           </div>
         </div>
-        <Field label="حداکثر تلاش ناموفق ورود" hint="پس از این تعداد تلاش ناموفق، حساب برای ۱۰ دقیقه قفل می‌شود و IP ورود در لاگ امنیتی ثبت می‌گردد">
-          <input
-            type="number"
-            className={`${inputCls} max-w-[120px]`}
-            dir="ltr"
-            value={form.login_max_attempts || '5'}
-            onChange={(e) => set('login_max_attempts', e.target.value)}
-          />
-        </Field>
         <p className="text-xs text-zinc-500">
-          سایر حفاظت‌های فعال: رمزنگاری PBKDF2 با ۱۰۰,۰۰۰ تکرار، نشست JWT با انقضای ۸ ساعته، محدودیت نرخ درخواست، و ثبت کامل فعالیت مدیران در «لاگ امنیتی».
+          حفاظت‌های فعال: رمزنگاری PBKDF2 با ۱۰۰,۰۰۰ تکرار، نشست JWT با اعتبار ۳۰ روزه (بدون خروج خودکار)، و ثبت کامل فعالیت مدیران در «لاگ امنیتی».
         </p>
       </div>
 

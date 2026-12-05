@@ -12,14 +12,6 @@ export function clearToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-/** Force logout: clear token and redirect to /login */
-export function forceLogout() {
-  clearToken();
-  if (window.location.pathname !== '/login') {
-    window.location.href = '/login';
-  }
-}
-
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -34,6 +26,7 @@ const FA_ERRORS: Record<string, string> = {
   account_locked: 'حساب موقتاً قفل شده است؛ ۱۰ دقیقه دیگر تلاش کنید',
   locked: 'حساب موقتاً قفل شده است؛ ۱۰ دقیقه دیگر تلاش کنید',
   unauthorized: 'احراز هویت ناموفق؛ دوباره وارد شوید',
+  session_expired: 'نشست منقضی شده؛ دوباره وارد شوید',
   forbidden: 'دسترسی مجاز نیست',
   not_found: 'مورد یافت نشد',
   name_required: 'نام را وارد کنید',
@@ -62,14 +55,6 @@ async function request<T>(method: string, path: string, body?: unknown, isForm =
     res = await fetch(path, { method, headers, body: payload });
   } catch {
     throw new ApiError(0, 'خطا در ارتباط با سرور؛ اتصال اینترنت را بررسی کنید');
-  }
-
-  // 401 handling:
-  // - on the login endpoint it just means wrong username/password → show real error
-  // - on other endpoints it means an expired/invalid session → force logout
-  if (res.status === 401 && !path.startsWith('/v1/admin/login')) {
-    forceLogout();
-    throw new ApiError(401, 'نشست شما منقضی شده است؛ دوباره وارد شوید');
   }
 
   let data: any = null;

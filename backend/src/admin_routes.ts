@@ -1,8 +1,8 @@
 // MoGap ADMIN routes: plain JSON + Bearer JWT, full CRUD, uploads, audit.
 import { Env, ApiError, signJwt, pbkdf2Hash, pbkdf2Verify, verifyJwt } from './crypto';
-import { json, errJson, readJson, intOr, strOr, logAudit, kvCounter, kvReset, isValidEmail } from './util';
+import { json, errJson, readJson, intOr, strOr, logAudit, isValidEmail } from './util';
 
-const ADMIN_TTL = 8 * 3600;
+const ADMIN_TTL = 30 * 24 * 3600; // 30 روز — بدون خروج خودکار
 
 async function requireAdmin(env: Env, request: Request): Promise<any> {
   const auth = request.headers.get('Authorization') || '';
@@ -95,18 +95,10 @@ export async function handleAdmin(env: Env, request: Request, url: URL, ip: stri
       const body = await readJson(request);
       const username = strOr(body.username).trim().toLowerCase();
       const password = strOr(body.password);
-      const lockKey = `lock:admin:${username}:${ip}`;
-      const locked = await env.RATE.get(lockKey);
-      if (locked) return errJson('account_locked', 429);
       if (!username || !password) return errJson('bad_credentials', 401);
       const admin = await env.DB.prepare('SELECT * FROM admins WHERE username=?').bind(username).first();
       const ok = admin ? await pbkdf2Verify(password, admin.pass_hash) : false;
-      if (!ok) {
-        const allowed = await kvCounter(env, `fl:admin:${username}:${ip}`, 5, 600);
-        if (!allowed) await env.RATE.put(lockKey, '1', { expirationTtl: 600 });
-        return errJson('bad_credentials', 401);
-      }
-      await kvReset(env, `fl:admin:${username}:${ip}`);
+      if (!ok) return errJson('bad_credentials', 401);
       await env.DB.prepare('UPDATE admins SET last_login=? WHERE id=?').bind(now, admin.id).run();
       await logAudit(env, admin.id, 'login', `ip=${ip}`);
       const token = await signJwt(env, { sub: admin.id, username, role: 'admin' }, ADMIN_TTL);
