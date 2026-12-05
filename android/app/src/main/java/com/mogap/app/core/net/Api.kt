@@ -60,11 +60,12 @@ object Api {
         mogapJson.decodeFromJsonElement(call("/v1/app/title", body))
     }
 
-    suspend fun streamToken(episodeId: String, quality: String? = null): StreamResponse =
+    suspend fun streamToken(episodeId: String, quality: String? = null, kind: String? = null): StreamResponse =
         withContext(Dispatchers.IO) {
             val body = buildJsonObject {
                 put("episodeId", episodeId)
                 if (!quality.isNullOrBlank()) put("quality", quality)
+                if (!kind.isNullOrBlank()) put("kind", kind)
             }
             mogapJson.decodeFromJsonElement(call("/v1/app/stream-token", body))
         }
@@ -114,5 +115,14 @@ object Api {
 
     suspend fun appSettings(): AppSettingsResponse = withContext(Dispatchers.IO) {
         mogapJson.decodeFromJsonElement(call("/v1/app/settings", JsonObject(emptyMap())))
+    }
+
+    suspend fun notifications(token: String): NotificationsResponse = withContext(Dispatchers.IO) {
+        val body = buildJsonObject { put("token", token) }
+        mogapJson.decodeFromJsonElement(call("/v1/app/notifications", body))
+    }
+
+    suspend fun plans(): PlansResponse = withContext(Dispatchers.IO) {
+        mogapJson.decodeFromJsonElement(call("/v1/app/plans", JsonObject(emptyMap())))
     }
 }

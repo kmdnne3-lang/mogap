@@ -27,6 +27,9 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
     private val _playState = MutableStateFlow<UiState<StreamResponse>>(UiState.Idle)
     val playState: StateFlow<UiState<StreamResponse>> = _playState
 
+    private val _downloadState = MutableStateFlow<UiState<String>>(UiState.Idle)
+    val downloadState: StateFlow<UiState<String>> = _downloadState
+
     var titleId: String = ""
         private set
 
@@ -80,5 +83,25 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumePlay() {
         _playState.value = UiState.Idle
+    }
+
+    fun download(episode: EpisodeItem, quality: String?, titleName: String) {
+        if (_downloadState.value is UiState.Loading) return
+        _downloadState.value = UiState.Loading
+        viewModelScope.launch {
+            _downloadState.value = try {
+                val safeName = titleName.ifBlank { "MoGap" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val q = quality?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                val fileName = "$safeName - E${episode.number}$q.mp4"
+                repo.startDownload(getApplication(), episode.id, quality, fileName)
+                UiState.Success("دانلود شروع شد؛ از نوار اعلان‌ها پیشرفت را ببینید")
+            } catch (e: Exception) {
+                UiState.Error(friendlyError(e))
+            }
+        }
+    }
+
+    fun consumeDownload() {
+        _downloadState.value = UiState.Idle
     }
 }

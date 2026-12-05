@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,12 +54,15 @@ fun ProfileScreen(
     currentTab: String,
     onTabSelected: (String) -> Unit,
     onOpenTitle: (String) -> Unit,
+    onOpenNotifications: () -> Unit,
+    onOpenVip: () -> Unit,
     onLoggedOut: () -> Unit
 ) {
     val vm: ProfileViewModel = viewModel()
     val favorites by vm.favorites.collectAsState()
     val history by vm.continueWatching.collectAsState()
     val about by vm.about.collectAsState()
+    val profile by vm.profile.collectAsState()
 
     MainShell(currentTab = currentTab, onTabSelected = onTabSelected) {
         LazyColumn(
@@ -95,6 +101,27 @@ fun ProfileScreen(
                             )
                         }
                     }
+                }
+            }
+
+            item(key = "actions") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val vipUntil = profile?.vipUntil
+                    val vipActive = vipUntil != null && vipUntil > System.currentTimeMillis()
+                    ActionRow(
+                        icon = { Icon(Icons.Filled.Star, contentDescription = null, tint = if (vipActive) MogapRed else MogapTextSecondary, modifier = Modifier.size(20.dp)) },
+                        title = if (vipActive) "اشتراک ویژه — فعال" else "اشتراک ویژه (VIP)",
+                        subtitle = if (vipActive && vipUntil != null)
+                            "تا " + java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.getDefault()).format(java.util.Date(vipUntil))
+                        else "ارتقا به حساب ویژه",
+                        onClick = onOpenVip
+                    )
+                    ActionRow(
+                        icon = { Icon(Icons.Filled.Notifications, contentDescription = null, tint = MogapTextSecondary, modifier = Modifier.size(20.dp)) },
+                        title = "اعلان‌ها",
+                        subtitle = "اطلاعیه‌ها و خبرهای جدید",
+                        onClick = onOpenNotifications
+                    )
                 }
             }
 
@@ -199,6 +226,40 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionRow(
+    icon: @Composable () -> Unit,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MogapSurface)
+            .clickable(onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MogapSurfaceLight),
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MogapTextSecondary)
+        }
+        Text("‹", color = MogapTextSecondary, style = MaterialTheme.typography.titleMedium)
     }
 }
 

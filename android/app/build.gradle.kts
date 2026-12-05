@@ -16,8 +16,8 @@ android {
         applicationId = "com.mogap.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         buildConfigField("String", "API_BASE", "\"https://mogap-api.kmdnne3panel.workers.dev\"")
         buildConfigField("String", "APP_SIGNATURE_SHA256", "\"\"")

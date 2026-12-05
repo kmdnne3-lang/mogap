@@ -20,8 +20,10 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,9 +34,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import android.content.Intent
+import android.net.Uri
 import com.mogap.app.core.net.BannerItem
 import com.mogap.app.core.net.BootstrapResponse
 import com.mogap.app.core.net.CategoryItem
@@ -57,12 +63,34 @@ fun HomeScreen(
 ) {
     val vm: HomeViewModel = viewModel()
     val state by vm.state.collectAsState()
+    val announcement by vm.announcement.collectAsState()
+    val forceUpdate by vm.forceUpdate.collectAsState()
+    val context = LocalContext.current
+
+    if (forceUpdate) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("به‌روزرسانی جدید", fontWeight = FontWeight.Bold) },
+            text = { Text("نسخه جدیدی از مو‌گپ منتشر شده است. برای ادامه، لطفاً برنامه را به‌روزرسانی کنید.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kmdnne3-lang/mogap/releases/latest"))
+                        )
+                    }
+                }) {
+                    Text("دانلود نسخه جدید", color = com.mogap.app.ui.theme.MogapRed)
+                }
+            }
+        )
+    }
 
     MainShell(currentTab = currentTab, onTabSelected = onTabSelected) {
         when (val s = state) {
             is UiState.Loading -> HomeShimmer()
             is UiState.Error -> ErrorState(message = s.message, onRetry = { vm.load() })
-            is UiState.Success -> HomeContent(s.data, onOpenTitle, onOpenCategory)
+            is UiState.Success -> HomeContent(s.data, announcement, onOpenTitle, onOpenCategory)
             is UiState.Idle -> {}
         }
     }
@@ -71,6 +99,7 @@ fun HomeScreen(
 @Composable
 private fun HomeContent(
     data: BootstrapResponse,
+    announcement: String,
     onOpenTitle: (String) -> Unit,
     onOpenCategory: (String) -> Unit
 ) {
@@ -78,6 +107,21 @@ private fun HomeContent(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (announcement.isNotBlank()) {
+            item(key = "announcement") {
+                Text(
+                    announcement,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = com.mogap.app.ui.theme.MogapRed,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MogapSurfaceLight)
+                        .padding(12.dp)
+                )
+            }
+        }
         if (data.banners.isNotEmpty()) {
             item(key = "banners") { BannerPager(data.banners, onOpenTitle) }
         }

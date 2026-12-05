@@ -1,5 +1,7 @@
 package com.mogap.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +89,8 @@ fun DetailScreen(
     val state by vm.state.collectAsState()
     val isFavorite by vm.isFavorite.collectAsState()
     val playState by vm.playState.collectAsState()
+    val downloadState by vm.downloadState.collectAsState()
+    val context = LocalContext.current
 
     LaunchedEffect(playState) {
         when (val s = playState) {
@@ -114,8 +121,21 @@ fun DetailScreen(
                 data = s.data,
                 isFavorite = isFavorite,
                 playState = playState,
+                downloadState = downloadState,
                 onToggleFavorite = vm::toggleFavorite,
                 onPlayEpisode = { episode, quality -> vm.play(episode, quality) },
+                onDownloadEpisode = { episode, quality ->
+                    vm.download(
+                        episode,
+                        quality,
+                        s.data.title.name
+                    )
+                },
+                onOpenTrailer = { url ->
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                },
                 onBack = onBack,
                 onOpenTitle = onOpenTitle
             )
@@ -129,8 +149,11 @@ private fun DetailContent(
     data: TitleDetailResponse,
     isFavorite: Boolean,
     playState: UiState<StreamResponse>,
+    downloadState: UiState<String>,
     onToggleFavorite: () -> Unit,
     onPlayEpisode: (EpisodeItem, String?) -> Unit,
+    onDownloadEpisode: (EpisodeItem, String?) -> Unit,
+    onOpenTrailer: (String) -> Unit,
     onBack: () -> Unit,
     onOpenTitle: (String) -> Unit
 ) {
@@ -196,6 +219,9 @@ private fun DetailContent(
             ) {
                 title.year?.let { MetaBadge(it.toString()) }
                 title.imdb?.let { MetaBadge("IMDb ${"%.1f".format(it)}") }
+                title.ageRating?.takeIf { it.isNotBlank() }?.let { MetaBadge("+${it.replace("+", "")}") }
+                title.durationMin?.takeIf { it > 0 }?.let { MetaBadge("${it} دقیقه") }
+                title.country?.takeIf { it.isNotBlank() }?.let { MetaBadge(it) }
                 title.genres.take(3).forEach { MetaBadge(it) }
                 if (episode != null && episode.durationMin > 0) {
                     MetaBadge("${episode.durationMin} دقیقه")
@@ -216,6 +242,35 @@ private fun DetailContent(
                         if (descriptionExpanded) "نمایش کمتر" else "نمایش بیشتر",
                         color = MogapRed
                     )
+                }
+            }
+
+            // director / actors from panel metadata
+            title.director?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    "کارگردان: $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MogapTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            title.actors?.takeIf { it.isNotBlank() }?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "بازیگران: $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MogapTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            title.trailer?.takeIf { it.isNotBlank() }?.let { trailer ->
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { onOpenTrailer(trailer) }) {
+                    Icon(Icons.Filled.Movie, contentDescription = null, tint = MogapRed, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("تماشای تریلر", color = MogapRed)
                 }
             }
 
@@ -280,12 +335,44 @@ private fun DetailContent(
                         Text("تماشا", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { onDownloadEpisode(episode, selectedQuality) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MogapSurface,
+                        contentColor = MogapTextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    enabled = downloadState !is UiState.Loading
+                ) {
+                    if (downloadState is UiState.Loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MogapRed,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.Download, contentDescription = null, tint = MogapRed)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (selectedQuality.isNullOrBlank()) "دانلود" else "دانلود با کیفیت $selectedQuality",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                (downloadState as? UiState.Error)?.message?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             } else if (data.seasons.isNotEmpty()) {
                 SeriesSection(
                     seasons = data.seasons,
                     selected = selectedSeason,
                     onSeasonChanged = { selectedSeason = it },
-                    onPlayEpisode = onPlayEpisode
+                    onPlayEpisode = onPlayEpisode,
+                    onDownloadEpisode = onDownloadEpisode,
+                    titleName = title.name
                 )
             }
 
@@ -303,7 +390,9 @@ private fun SeriesSection(
     seasons: List<SeasonItem>,
     selected: Int,
     onSeasonChanged: (Int) -> Unit,
-    onPlayEpisode: (EpisodeItem, String?) -> Unit
+    onPlayEpisode: (EpisodeItem, String?) -> Unit,
+    onDownloadEpisode: (EpisodeItem, String?) -> Unit,
+    titleName: String
 ) {
     Text("فصل‌ها", style = MaterialTheme.typography.titleSmall, color = MogapTextPrimary)
     Spacer(Modifier.height(8.dp))
@@ -332,22 +421,24 @@ private fun SeriesSection(
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             episodes.forEach { episode ->
-                EpisodeRow(episode) {
-                    onPlayEpisode(episode, episode.sources.firstOrNull()?.quality)
-                }
+                EpisodeRow(
+                    episode = episode,
+                    onPlay = { onPlayEpisode(episode, episode.sources.firstOrNull()?.quality) },
+                    onDownload = { onDownloadEpisode(episode, episode.sources.firstOrNull()?.quality) }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun EpisodeRow(episode: EpisodeItem, onClick: () -> Unit) {
+private fun EpisodeRow(episode: EpisodeItem, onPlay: () -> Unit, onDownload: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(MogapSurface)
-            .clickable(onClick = onClick)
+            .clickable(onClick = onPlay)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -381,6 +472,14 @@ private fun EpisodeRow(episode: EpisodeItem, onClick: () -> Unit) {
             if (meta.isNotEmpty()) {
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MogapTextSecondary)
             }
+        }
+        IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
+            Icon(
+                Icons.Filled.Download,
+                contentDescription = "دانلود",
+                tint = MogapTextSecondary,
+                modifier = Modifier.size(20.dp)
+            )
         }
         Icon(Icons.Filled.PlayArrow, contentDescription = "پخش", tint = MogapRed)
     }

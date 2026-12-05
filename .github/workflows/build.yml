@@ -55,14 +55,16 @@ jobs:
       - name: Collect APK
         run: |
           APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
-          cp "$APK" MoGap-v1.0.0.apk
-          echo "APK: MoGap-v1.0.0.apk ($(du -h MoGap-v1.0.0.apk | cut -f1))"
+          VER=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts | head -1)
+          cp "$APK" "MoGap-v${VER}.apk"
+          echo "APK_NAME=MoGap-v${VER}.apk" >> "$GITHUB_ENV"
+          echo "APK: MoGap-v${VER}.apk ($(du -h MoGap-v${VER}.apk | cut -f1))"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: MoGap-APK
-          path: MoGap-v1.0.0.apk
+          path: ${{ env.APK_NAME }}
 
       - name: Publish to GitHub Releases (latest)
         env:
@@ -72,4 +74,4 @@ jobs:
             gh release create latest --repo "$GITHUB_REPOSITORY" \
               --prerelease --title "MoGap — آخرین نسخه" \
               --notes "دانلود مستقیم APK زیر و نصب. (نسخه آزمایشی خودکار از آخرین بیلد main)"
-          gh release upload latest MoGap-v1.0.0.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload latest "$APK_NAME" --repo "$GITHUB_REPOSITORY" --clobber

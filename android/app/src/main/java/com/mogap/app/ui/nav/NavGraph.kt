@@ -12,10 +12,12 @@ import com.mogap.app.ui.screens.AuthScreen
 import com.mogap.app.ui.screens.CatalogScreen
 import com.mogap.app.ui.screens.DetailScreen
 import com.mogap.app.ui.screens.HomeScreen
+import com.mogap.app.ui.screens.NotificationsScreen
 import com.mogap.app.ui.screens.PlayerScreen
 import com.mogap.app.ui.screens.ProfileScreen
 import com.mogap.app.ui.screens.SearchScreen
 import com.mogap.app.ui.screens.SplashScreen
+import com.mogap.app.ui.screens.VipScreen
 
 object Routes {
     const val SPLASH = "splash"
@@ -26,6 +28,8 @@ object Routes {
     const val CATALOG_ALL = "catalog/all"
     const val CATALOG = "catalog/{catId}"
     const val DETAIL = "detail/{titleId}"
+    const val NOTIFICATIONS = "notifications"
+    const val VIP = "vip"
     const val PLAYER = "player/{titleId}/{episodeId}?url={url}&name={name}&tname={tname}&poster={poster}"
 
     fun catalog(catId: String) = "catalog/$catId"
@@ -133,12 +137,22 @@ fun AppNavHost() {
                 currentTab = "profile",
                 onTabSelected = { navigateTab(navController, it) },
                 onOpenTitle = { navController.navigate(Routes.detail(it)) },
+                onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
+                onOpenVip = { navController.navigate(Routes.VIP) },
                 onLoggedOut = {
                     navController.navigate(Routes.AUTH) {
                         popUpTo(0) { inclusive = true }
                     }
                 }
             )
+        }
+
+        composable(Routes.NOTIFICATIONS) {
+            NotificationsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.VIP) {
+            VipScreen(onBack = { navController.popBackStack() })
         }
     }
 }

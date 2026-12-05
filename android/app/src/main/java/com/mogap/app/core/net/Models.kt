@@ -52,7 +52,14 @@ data class TitleItem(
     val category: String? = null,
     val featured: Boolean = false,
     val rating: Double? = null,
-    val views: Long? = null
+    val views: Long? = null,
+    val downloads: Long? = null,
+    val country: String? = null,
+    val director: String? = null,
+    val actors: String? = null,
+    val ageRating: String? = null,
+    val durationMin: Int? = null,
+    val trailer: String? = null
 )
 
 @Serializable
@@ -66,6 +73,7 @@ data class EpisodeItem(
     // Server may send a boolean flag or a URL string; keep raw and inspect only if string.
     val subtitle: JsonElement? = null,
     val sizeMb: Double? = null,
+    val image: String? = null,
     val sources: List<SourceItem> = emptyList()
 )
 
@@ -131,7 +139,9 @@ data class StreamResponse(
 data class UserProfile(
     @Serializable(with = FlexibleIdSerializer::class) val id: String = "",
     val name: String = "",
-    val email: String = ""
+    val email: String = "",
+    val createdAt: Long? = null,
+    val vipUntil: Long? = null
 )
 
 @Serializable
@@ -141,10 +151,40 @@ data class AuthResponse(
 )
 
 @Serializable
+data class NotificationItem(
+    @Serializable(with = FlexibleIdSerializer::class) val id: String,
+    val title: String = "",
+    val body: String = "",
+    val kind: String = "general",
+    val createdAt: Long? = null
+)
+
+@Serializable
+data class NotificationsResponse(
+    val notifications: List<NotificationItem> = emptyList()
+)
+
+@Serializable
+data class PlanItem(
+    @Serializable(with = FlexibleIdSerializer::class) val id: String,
+    val name: String = "",
+    val description: String = "",
+    val price: Long = 0,
+    val durationDays: Int = 30
+)
+
+@Serializable
+data class PlansResponse(
+    val plans: List<PlanItem> = emptyList()
+)
+
+@Serializable
 data class AppSettingsResponse(
     val about: String? = null,
     val version: String? = null,
     @SerialName("force_update") val forceUpdate: Boolean = false,
     @SerialName("min_ver") val minVer: String? = null,
-    val announcement: String? = null
+    val announcement: String? = null,
+    @SerialName("app_name") val appName: String? = null,
+    @SerialName("app_logo") val appLogo: String? = null
 )

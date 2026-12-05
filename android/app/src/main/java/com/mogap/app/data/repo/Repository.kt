@@ -1,10 +1,16 @@
 package com.mogap.app.data.repo
 
+import android.app.DownloadManager
 import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import java.io.File
 import com.mogap.app.core.crypto.EnvelopeException
 import com.mogap.app.core.net.Api
 import com.mogap.app.core.net.AuthResponse
 import com.mogap.app.core.net.BootstrapResponse
+import com.mogap.app.core.net.NotificationItem
+import com.mogap.app.core.net.PlanItem
 import com.mogap.app.core.net.StreamResponse
 import com.mogap.app.core.net.TitleDetailResponse
 import com.mogap.app.core.net.TitleItem
@@ -90,9 +96,39 @@ class Repository private constructor(private val context: Context) {
 
     suspend fun settings() = Api.appSettings()
 
+    suspend fun notifications(): List<NotificationItem> = withContext(Dispatchers.IO) {
+        val token = secure.authToken ?: return@withContext emptyList()
+        try {
+            Api.notifications(token).notifications
+        } catch (t: Throwable) {
+            emptyList()
+        }
+    }
+
+    suspend fun plans(): List<PlanItem> = Api.plans()
+
     suspend fun stream(episodeId: String, quality: String? = null): StreamResponse {
         val res = Api.streamToken(episodeId, quality)
         return res.copy(url = absoluteUrl(res.url) ?: res.url)
+    }
+
+    /** Resolve a download URL (counts as a download server-side) and enqueue it in DownloadManager. */
+    suspend fun startDownload(context: Context, episodeId: String, quality: String?, fileName: String): String {
+        val res = Api.streamToken(episodeId, quality, kind = "download")
+        val url = absoluteUrl(res.url) ?: res.url
+        if (!url.startsWith("http")) throw EnvelopeException("no_source")
+        val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+        val req = DownloadManager.Request(Uri.parse(url))
+            .setTitle(fileName)
+            .setDescription("MoGap")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MOVIES, "MoGap/$fileName")
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(true)
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        dm.enqueue(req)
+        if (dir != null) File(dir, "MoGap").mkdirs()
+        return url
     }
 
     // ---------- favorites (Room) ----------

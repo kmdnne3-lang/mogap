@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.mogap.app.data.local.FavoriteEntity
 import com.mogap.app.data.local.WatchProgressEntity
 import com.mogap.app.data.repo.Repository
+import com.mogap.app.core.net.UserProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,12 +30,24 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
     private val _about = MutableStateFlow("")
     val about: StateFlow<String> = _about
 
+    private val _profile = MutableStateFlow<UserProfile?>(null)
+    val profile: StateFlow<UserProfile?> = _profile
+
     init {
         viewModelScope.launch {
             try {
                 _about.value = repo.settings().about.orEmpty()
             } catch (t: Throwable) {
                 // settings are informational only; ignore failures
+            }
+        }
+        viewModelScope.launch {
+            if (repo.hasToken()) {
+                try {
+                    _profile.value = repo.me()
+                } catch (t: Throwable) {
+                    // ignore; VIP display is optional
+                }
             }
         }
     }
