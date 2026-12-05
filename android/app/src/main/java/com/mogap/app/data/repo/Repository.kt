@@ -105,7 +105,7 @@ class Repository private constructor(private val context: Context) {
         }
     }
 
-    suspend fun plans(): List<PlanItem> = Api.plans()
+    suspend fun plans(): List<PlanItem> = Api.plans().plans
 
     suspend fun stream(episodeId: String, quality: String? = null): StreamResponse {
         val res = Api.streamToken(episodeId, quality)
