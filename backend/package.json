@@ -1,0 +1,12 @@
+{
+  "name": "mogap-backend",
+  "private": true,
+  "description": "MoGap Cloudflare Worker API (no runtime deps)",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

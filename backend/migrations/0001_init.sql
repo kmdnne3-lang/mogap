@@ -1,0 +1,100 @@
+-- MoGap D1 schema v1
+CREATE TABLE IF NOT EXISTS admins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  pass_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_login INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  pass_hash TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  banned INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  last_login INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS titles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  type TEXT NOT NULL DEFAULT 'movie',
+  name TEXT NOT NULL,
+  name_en TEXT DEFAULT '',
+  year INTEGER DEFAULT 0,
+  imdb REAL DEFAULT 0,
+  rating REAL DEFAULT 0,
+  genres TEXT DEFAULT '',
+  poster TEXT DEFAULT '',
+  backdrop TEXT DEFAULT '',
+  description TEXT DEFAULT '',
+  category_id INTEGER,
+  featured INTEGER DEFAULT 0,
+  published INTEGER DEFAULT 1,
+  views INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS seasons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title_id INTEGER NOT NULL,
+  number INTEGER NOT NULL,
+  name TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS episodes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title_id INTEGER NOT NULL,
+  season_id INTEGER,
+  number INTEGER NOT NULL DEFAULT 1,
+  name TEXT DEFAULT '',
+  duration_min INTEGER DEFAULT 0,
+  subtitle TEXT DEFAULT '',
+  size_mb REAL DEFAULT 0,
+  sources TEXT DEFAULT '[]',
+  published INTEGER DEFAULT 1,
+  views INTEGER DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS banners (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title_id INTEGER NOT NULL,
+  image TEXT NOT NULL,
+  sort INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id INTEGER NOT NULL,
+  title_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, title_id)
+);
+
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER,
+  action TEXT NOT NULL,
+  detail TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_titles_cat ON titles(category_id);
+CREATE INDEX IF NOT EXISTS idx_titles_pub ON titles(published);
+CREATE INDEX IF NOT EXISTS idx_eps_title ON episodes(title_id);
+CREATE INDEX IF NOT EXISTS idx_seasons_title ON seasons(title_id);

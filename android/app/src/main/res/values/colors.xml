@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mogap_red">#E50914</color>
+    <color name="mogap_background">#0E0E10</color>
+    <color name="mogap_surface">#17171B</color>
+    <color name="white">#FFFFFF</color>
+</resources>

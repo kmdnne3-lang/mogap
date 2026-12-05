@@ -1,0 +1,401 @@
+package com.mogap.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.mogap.app.core.net.EpisodeItem
+import com.mogap.app.core.net.SeasonItem
+import com.mogap.app.core.net.StreamResponse
+import com.mogap.app.core.net.TitleDetailResponse
+import com.mogap.app.data.repo.UiState
+import com.mogap.app.ui.components.ErrorState
+import com.mogap.app.ui.components.LoadingState
+import com.mogap.app.ui.components.SectionRow
+import com.mogap.app.ui.components.posterUrl
+import com.mogap.app.ui.theme.MogapBlack
+import com.mogap.app.ui.theme.MogapDivider
+import com.mogap.app.ui.theme.MogapRed
+import com.mogap.app.ui.theme.MogapSurface
+import com.mogap.app.ui.theme.MogapSurfaceLight
+import com.mogap.app.ui.theme.MogapTextPrimary
+import com.mogap.app.ui.theme.MogapTextSecondary
+
+@Composable
+fun DetailScreen(
+    titleId: String,
+    onBack: () -> Unit,
+    onOpenTitle: (String) -> Unit,
+    onPlay: (titleId: String, episodeId: String, url: String, episodeName: String, titleName: String, poster: String) -> Unit
+) {
+    val vm: DetailViewModel = viewModel()
+    LaunchedEffect(titleId) { vm.load(titleId) }
+
+    val state by vm.state.collectAsState()
+    val isFavorite by vm.isFavorite.collectAsState()
+    val playState by vm.playState.collectAsState()
+
+    LaunchedEffect(playState) {
+        when (val s = playState) {
+            is UiState.Success -> {
+                val episode = vm.lastEpisode
+                vm.consumePlay()
+                if (episode != null) {
+                    val title = (state as? UiState.Success)?.data?.title
+                    onPlay(
+                        vm.titleId,
+                        episode.id,
+                        s.data.url,
+                        episode.name,
+                        title?.name.orEmpty(),
+                        title?.poster.orEmpty()
+                    )
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(MogapBlack)) {
+        when (val s = state) {
+            is UiState.Loading -> LoadingState()
+            is UiState.Error -> ErrorState(message = s.message, onRetry = { vm.load(titleId) })
+            is UiState.Success -> DetailContent(
+                data = s.data,
+                isFavorite = isFavorite,
+                playState = playState,
+                onToggleFavorite = vm::toggleFavorite,
+                onPlayEpisode = { episode, quality -> vm.play(episode, quality) },
+                onBack = onBack,
+                onOpenTitle = onOpenTitle
+            )
+            is UiState.Idle -> {}
+        }
+    }
+}
+
+@Composable
+private fun DetailContent(
+    data: TitleDetailResponse,
+    isFavorite: Boolean,
+    playState: UiState<StreamResponse>,
+    onToggleFavorite: () -> Unit,
+    onPlayEpisode: (EpisodeItem, String?) -> Unit,
+    onBack: () -> Unit,
+    onOpenTitle: (String) -> Unit
+) {
+    val title = data.title
+    val episode = data.episode
+    var descriptionExpanded by remember { mutableStateOf(false) }
+    var selectedQuality by remember(episode?.id) {
+        mutableStateOf(episode?.sources?.firstOrNull()?.quality)
+    }
+    var selectedSeason by remember(data.seasons.size) { mutableIntStateOf(0) }
+    val playError = (playState as? UiState.Error)?.message
+
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Box(modifier = Modifier.fillMaxWidth().height(250.dp)) {
+            val backdrop = posterUrl(title.backdrop) ?: posterUrl(title.poster)
+            if (backdrop != null) {
+                AsyncImage(
+                    model = backdrop,
+                    contentDescription = title.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            1f to MogapBlack
+                        )
+                    )
+            )
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "بازگشت",
+                    tint = Color.White
+                )
+            }
+        }
+
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                title.name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            title.nameEn?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MogapTextSecondary)
+            }
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                title.year?.let { MetaBadge(it.toString()) }
+                title.imdb?.let { MetaBadge("IMDb ${"%.1f".format(it)}") }
+                title.genres.take(3).forEach { MetaBadge(it) }
+                if (episode != null && episode.durationMin > 0) {
+                    MetaBadge("${episode.durationMin} دقیقه")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            title.description?.takeIf { it.isNotBlank() }?.let { description ->
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MogapTextPrimary.copy(alpha = 0.85f),
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(onClick = { descriptionExpanded = !descriptionExpanded }) {
+                    Text(
+                        if (descriptionExpanded) "نمایش کمتر" else "نمایش بیشتر",
+                        color = MogapRed
+                    )
+                }
+            }
+
+            Button(
+                onClick = onToggleFavorite,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MogapSurface,
+                    contentColor = if (isFavorite) MogapRed else MogapTextPrimary
+                ),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(if (isFavorite) "حذف از علاقه‌مندی‌ها" else "افزودن به علاقه‌مندی‌ها")
+            }
+            Spacer(Modifier.height(16.dp))
+
+            if (episode != null) {
+                val qualities = episode.sources.map { it.quality }.filter { it.isNotBlank() }.distinct()
+                if (qualities.isNotEmpty()) {
+                    Text("کیفیت پخش", style = MaterialTheme.typography.titleSmall, color = MogapTextPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        qualities.forEach { quality ->
+                            FilterChip(
+                                selected = selectedQuality == quality,
+                                onClick = { selectedQuality = quality },
+                                label = { Text(quality) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                playError?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Button(
+                    onClick = { onPlayEpisode(episode, selectedQuality) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MogapRed, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    enabled = playState !is UiState.Loading
+                ) {
+                    if (playState is UiState.Loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("تماشا", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                }
+            } else if (data.seasons.isNotEmpty()) {
+                SeriesSection(
+                    seasons = data.seasons,
+                    selected = selectedSeason,
+                    onSeasonChanged = { selectedSeason = it },
+                    onPlayEpisode = onPlayEpisode
+                )
+            }
+
+            if (data.related.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                SectionRow("عناوین مشابه", data.related, onOpenTitle)
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun SeriesSection(
+    seasons: List<SeasonItem>,
+    selected: Int,
+    onSeasonChanged: (Int) -> Unit,
+    onPlayEpisode: (EpisodeItem, String?) -> Unit
+) {
+    Text("فصل‌ها", style = MaterialTheme.typography.titleSmall, color = MogapTextPrimary)
+    Spacer(Modifier.height(8.dp))
+    ScrollableTabRow(
+        selectedTabIndex = selected,
+        containerColor = MogapSurface,
+        contentColor = MogapRed,
+        edgePadding = 0.dp
+    ) {
+        seasons.forEachIndexed { index, season ->
+            Tab(
+                selected = selected == index,
+                onClick = { onSeasonChanged(index) },
+                text = { Text(season.name.ifBlank { "فصل ${season.number}" }) }
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    val episodes = seasons.getOrNull(selected)?.eps.orEmpty()
+    if (episodes.isEmpty()) {
+        Text(
+            "قسمتی برای این فصل ثبت نشده است",
+            style = MaterialTheme.typography.bodySmall,
+            color = MogapTextSecondary
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            episodes.forEach { episode ->
+                EpisodeRow(episode) {
+                    onPlayEpisode(episode, episode.sources.firstOrNull()?.quality)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(episode: EpisodeItem, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MogapSurface)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MogapRed.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                episode.number.toString(),
+                color = MogapRed,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                episode.name.ifBlank { "قسمت ${episode.number}" },
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val meta = buildList {
+                if (episode.durationMin > 0) add("${episode.durationMin} دقیقه")
+                episode.sizeMb?.takeIf { it > 0 }?.let { add("${it.toInt()} مگابایت") }
+            }.joinToString(" • ")
+            if (meta.isNotEmpty()) {
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MogapTextSecondary)
+            }
+        }
+        Icon(Icons.Filled.PlayArrow, contentDescription = "پخش", tint = MogapRed)
+    }
+}
+
+@Composable
+private fun MetaBadge(text: String) {
+    if (text.isBlank()) return
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MogapSurfaceLight)
+            .border(1.dp, MogapDivider, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MogapTextSecondary)
+    }
+}

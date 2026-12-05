@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.wrangler/
+*.log
+.env
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab

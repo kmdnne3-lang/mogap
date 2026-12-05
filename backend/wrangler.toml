@@ -1,0 +1,26 @@
+name = "mogap-api"
+main = "src/index.ts"
+compatibility_date = "2024-10-01"
+account_id = "0d60cf98ed5de613491d781451151a88"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mogap-db"
+database_id = "13c6042c-563d-4843-bed5-a49f63833d02"
+
+[[kv_namespaces]]
+binding = "RATE"
+id = "b1311fbc704d4189895e2815b6c367fd"
+
+[assets]
+directory = "../admin/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+# --- R2 (فعال‌سازی بعد از روشن کردن R2 در داشبورد) ---
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "mogap-media"
+
+[vars]
+APP_NAME = "MoGap"
