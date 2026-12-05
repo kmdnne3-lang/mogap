@@ -53,12 +53,12 @@ private fun MainShellTab(
     current: String,
     onSelect: (String) -> Unit
 ) {
-    NavigationBarItem(
+    androidx.compose.material3.NavigationBarItem(
         selected = current == tab,
         onClick = { onSelect(tab) },
         icon = { Icon(icon, contentDescription = label) },
         label = { Text(label) },
-        colors = NavigationBarItemDefaults.colors(
+        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
             selectedIconColor = MogapRed,
             selectedTextColor = MogapRed,
             indicatorColor = MogapRed.copy(alpha = 0.15f)

@@ -39,6 +39,10 @@ jobs:
             echo "no keystore secret -> debug signing"
           fi
 
+      - name: Show compose/material3 resolution
+        working-directory: android
+        run: ./gradlew -q :app:dependencyInsight --dependency material3 --configuration releaseRuntimeClasspath 2>&1 | head -30 || true
+
       - name: Build release APK
         working-directory: android
         env:
