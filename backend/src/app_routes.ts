@@ -5,12 +5,12 @@ import { intOr, strOr, isValidEmail } from './util';
 
 function mapTitle(r: any): any {
   return {
-    id: r.id, type: r.type, name: r.name, nameEn: r.name_en || '',
+    id: String(r.id), type: r.type, name: r.name, nameEn: r.name_en || '',
     year: r.year || 0, imdb: r.imdb || 0, rating: r.rating || 0,
     genres: String(r.genres || '').split(',').map((g: string) => g.trim()).filter(Boolean),
     poster: r.poster || '', backdrop: r.backdrop || '',
-    description: r.description || '', category: r.category_id,
-    featured: r.featured || 0, views: r.views || 0, downloads: r.downloads || 0,
+    description: r.description || '', category: r.category_id != null ? String(r.category_id) : '',
+    featured: !!r.featured, views: r.views || 0, downloads: r.downloads || 0,
     country: r.country || '', director: r.director || '', actors: r.actors || '',
     ageRating: r.age_rating || '', durationMin: r.duration_min || 0,
     trailer: r.trailer || '', subtitles: r.subtitles || ''
@@ -38,7 +38,7 @@ function parseSources(raw: any): any[] {
 
 function mapEpisode(r: any): any {
   return {
-    id: r.id, seasonId: r.season_id ?? null, number: r.number, name: r.name || '',
+    id: String(r.id), seasonId: r.season_id != null ? String(r.season_id) : null, number: r.number, name: r.name || '',
     durationMin: r.duration_min || 0, subtitle: r.subtitle || '', sizeMb: r.size_mb || 0,
     image: r.image || '',
     sources: parseSources(r.sources).map((s: any) => ({ quality: s.quality || '', url: s.url || '' }))
@@ -86,8 +86,8 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
       const sections = order.filter((k) => k !== 'slider' && sectionDefs[k] && sectionDefs[k].items.length)
         .map((k) => ({ key: k, name: sectionDefs[k].name, items: sectionDefs[k].items }));
       return {
-        banners: banners.map((b: any) => ({ id: b.id, titleId: b.title_id, image: b.image })),
-        categories,
+        banners: banners.map((b: any) => ({ id: String(b.id), titleId: b.title_id != null ? String(b.title_id) : '', image: b.image || '' })),
+        categories: categories.map((c: any) => ({ id: String(c.id), name: c.name, slug: c.slug || '' })),
         featured: featured.map(mapTitle),
         sections
       };
@@ -136,7 +136,7 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
       }
       return {
         title: mapTitle(t),
-        seasons: seasons.map((s: any) => ({ id: s.id, number: s.number, name: s.name || `فصل ${s.number}`, eps: bySeason.get(s.id) || [] })),
+        seasons: seasons.map((s: any) => ({ id: String(s.id), number: s.number, name: s.name || `فصل ${s.number}`, eps: bySeason.get(s.id) || [] })),
         related: relatedRows.map(mapTitle)
       };
     }
@@ -179,7 +179,7 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
         .bind(email, hash, name, now).run();
       const uid = r.meta && r.meta.last_row_id;
       const token = await signJwt(env, { sub: uid, email, role: 'user' }, 30 * 24 * 3600);
-      return { token, user: { id: uid, email, name } };
+      return { token, user: { id: String(uid), email, name } };
     }
 
     case '/v1/app/auth/login': {
@@ -192,7 +192,7 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
       if (!ok) throw new ApiError('bad_credentials', 401);
       await env.DB.prepare('UPDATE users SET last_login=? WHERE id=?').bind(now, u.id).run();
       const token = await signJwt(env, { sub: u.id, email: u.email, role: 'user' }, 30 * 24 * 3600);
-      return { token, user: { id: u.id, email: u.email, name: u.name } };
+      return { token, user: { id: String(u.id), email: u.email, name: u.name } };
     }
 
     case '/v1/app/me': {
@@ -200,7 +200,7 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
       const sub = await env.DB.prepare(
         'SELECT MAX(expires_at) AS vip_until FROM subscriptions WHERE user_id=? AND active=1 AND expires_at>?'
       ).bind(u.id, now).first();
-      return { user: { id: u.id, email: u.email, name: u.name, createdAt: u.created_at, vipUntil: sub && sub.vip_until ? sub.vip_until : null } };
+      return { user: { id: String(u.id), email: u.email, name: u.name, createdAt: u.created_at, vipUntil: sub && sub.vip_until ? sub.vip_until : null } };
     }
 
     case '/v1/app/notifications': {
@@ -208,12 +208,12 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
       const rows = (await env.DB.prepare(
         'SELECT id,title,body,kind,created_at FROM notifications WHERE user_id IS NULL OR user_id=? ORDER BY id DESC LIMIT 50'
       ).bind(u.id).all()).results;
-      return { notifications: rows };
+      return { notifications: rows.map((r: any) => ({ id: String(r.id), title: r.title || '', body: r.body || '', kind: r.kind || 'general', createdAt: r.created_at })) };
     }
 
     case '/v1/app/plans': {
       const rows = (await env.DB.prepare('SELECT id,name,description,price,duration_days FROM plans WHERE active=1 ORDER BY price').all()).results;
-      return { plans: rows.map((r: any) => ({ id: r.id, name: r.name, description: r.description || '', price: r.price, durationDays: r.duration_days })) };
+      return { plans: rows.map((r: any) => ({ id: String(r.id), name: r.name, description: r.description || '', price: r.price, durationDays: r.duration_days })) };
     }
 
     case '/v1/app/favorites': {
@@ -228,7 +228,7 @@ export async function handleApp(env: Env, path: string, data: any): Promise<any>
         await env.DB.prepare('INSERT OR IGNORE INTO favorites (user_id,title_id,created_at) VALUES (?,?,?)')
           .bind(u.id, tid, now).run();
       }
-      return { favorites: ids };
+      return { favorites: ids.map(String) };
     }
 
     case '/v1/app/settings': {

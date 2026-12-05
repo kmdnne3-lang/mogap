@@ -10,6 +10,9 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -21,14 +24,42 @@ object FlexibleIdSerializer : KSerializer<String> {
 
     override fun deserialize(decoder: Decoder): String {
         return try {
-            val primitive = (decoder as JsonDecoder).decodeJsonElement().jsonPrimitive
-            if (primitive.isString) primitive.content else primitive.toString()
+            val el = (decoder as JsonDecoder).decodeJsonElement()
+            when {
+                el is JsonNull -> ""
+                el is JsonPrimitive -> el.content
+                else -> el.toString()
+            }
         } catch (t: Throwable) {
-            decoder.decodeString()
+            try { decoder.decodeString() } catch (t2: Throwable) { "" }
         }
     }
 
     override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+}
+
+/** Accepts true/false, 0/1, "0"/"1", "true"/"false" — whatever the server sends. */
+object FlexibleBoolSerializer : KSerializer<Boolean> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleBool", PrimitiveKind.BOOLEAN)
+
+    override fun deserialize(decoder: Decoder): Boolean {
+        return try {
+            val el = (decoder as JsonDecoder).decodeJsonElement()
+            when (el) {
+                is JsonNull -> false
+                is JsonPrimitive -> when (el.content.lowercase()) {
+                    "true", "1", "yes" -> true
+                    else -> el.booleanOrNull ?: false
+                }
+                else -> false
+            }
+        } catch (t: Throwable) {
+            try { decoder.decodeBoolean() } catch (t2: Throwable) { false }
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
 }
 
 @Serializable
@@ -49,8 +80,8 @@ data class TitleItem(
     val poster: String? = null,
     val backdrop: String? = null,
     val description: String? = null,
-    val category: String? = null,
-    val featured: Boolean = false,
+    @Serializable(with = FlexibleIdSerializer::class) val category: String? = null,
+    @Serializable(with = FlexibleBoolSerializer::class) val featured: Boolean = false,
     val rating: Double? = null,
     val views: Long? = null,
     val downloads: Long? = null,
