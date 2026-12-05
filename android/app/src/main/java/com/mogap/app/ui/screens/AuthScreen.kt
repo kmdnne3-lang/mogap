@@ -95,7 +95,7 @@ fun AuthScreen(onAuthed: () -> Unit) {
         if (vm.tabIndex == 1) {
             OutlinedTextField(
                 value = vm.name,
-                onValueChange = vm::setName,
+                onValueChange = vm::onNameChange,
                 label = { Text("نام و نام خانوادگی") },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
