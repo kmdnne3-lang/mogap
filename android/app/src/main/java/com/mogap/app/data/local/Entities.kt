@@ -10,3 +10,15 @@ data class FavoriteEntity(
     val poster: String,
     val addedAt: Long
 )
+
+@Entity(tableName = "watch_progress")
+data class WatchProgressEntity(
+    @PrimaryKey val titleId: String,
+    val episodeId: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long,
+    val name: String,
+    val poster: String,
+    val episodeName: String
+)
