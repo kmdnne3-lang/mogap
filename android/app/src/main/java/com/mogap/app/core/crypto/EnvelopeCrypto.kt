@@ -18,7 +18,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import java.security.AlgorithmParameters
-import java.security.KeyAgreement
+import javax.crypto.KeyAgreement
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -136,8 +136,8 @@ object EnvelopeCrypto {
             put("epk", buildJsonObject {
                 put("kty", "EC")
                 put("crv", "P-256")
-                put("x", b64urlEncode(coordinateBytes(ephemeralPub.w.x)))
-                put("y", b64urlEncode(coordinateBytes(ephemeralPub.w.y)))
+                put("x", b64urlEncode(coordinateBytes(ephemeralPub.w.affineX)))
+                put("y", b64urlEncode(coordinateBytes(ephemeralPub.w.affineY)))
             })
             put("iv", b64urlEncode(iv))
             put("ct", b64urlEncode(ciphertext))

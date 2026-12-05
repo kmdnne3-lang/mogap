@@ -10,7 +10,7 @@ class SecureStore private constructor(context: Context) {
 
     private val prefs: SharedPreferences = try {
         val masterKey = MasterKey.Builder(context)
-            .setKeySchemeType(MasterKey.KeySchemeType.AES256_GCM)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
         EncryptedSharedPreferences.create(
             context,
