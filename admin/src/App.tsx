@@ -9,6 +9,10 @@ import Titles from './pages/Titles';
 import TitleEditor from './pages/TitleEditor';
 import Categories from './pages/Categories';
 import Banners from './pages/Banners';
+import Links from './pages/Links';
+import Vip from './pages/Vip';
+import Notifications from './pages/Notifications';
+import Admins from './pages/Admins';
 import Users from './pages/Users';
 import Settings from './pages/Settings';
 import Audit from './pages/Audit';
@@ -39,7 +43,11 @@ export default function App() {
             <Route path="titles/:id" element={<TitleEditor />} />
             <Route path="categories" element={<Categories />} />
             <Route path="banners" element={<Banners />} />
+            <Route path="links" element={<Links />} />
+            <Route path="vip" element={<Vip />} />
+            <Route path="notifications" element={<Notifications />} />
             <Route path="users" element={<Users />} />
+            <Route path="admins" element={<Admins />} />
             <Route path="settings" element={<Settings />} />
             <Route path="audit" element={<Audit />} />
             <Route path="password" element={<ChangePassword />} />

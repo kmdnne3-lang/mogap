@@ -70,3 +70,27 @@ bucket_name = "mogap-media"
 
 - `android/app/build.gradle.kts`: `versionCode` و `versionName`
 - `backend/wrangler.toml` + پنل مدیریت → تنظیمات: `version` و `min_ver` (برای force update)
+
+## به‌روزرسانی نسخه ۲ پنل (تغییرات دیتابیس الزامی است)
+
+قبل از دیپلوی نسخه جدید، مایگریشن ۰۰۰۲ را اعمال کنید:
+
+```bash
+cd backend
+export CLOUDFLARE_API_TOKEN=<توکن>
+npx wrangler d1 execute mogap-db --remote --file migrations/0002_features.sql -y
+cd ../admin && npm run build && cd ../backend && npx wrangler deploy
+```
+
+این مایگریشن اضافه می‌کند: جدول‌های `links`، `plans`، `subscriptions`، `purchases`، `notifications`، `view_stats`، ستون‌های جدید فیلم (کشور، کارگردان، بازیگران، رده سنی، مدت‌زمان، تریلر، زیرنویس، دانلود، پیشنهاد سردبیر)، ستون نقش برای مدیران و کاربران، و تصویر اختصاصی اپیزود.
+
+## تست E2E
+
+```bash
+# روی محیط production
+node scripts/e2e_test.mjs
+
+# روی محیط local (بعد از wrangler dev)
+E2E_BASE=http://127.0.0.1:8787 node scripts/e2e_test.mjs
+```
+۴۴ تست شامل: رمزنگاری سرتاسری، ضد-replay، ورود/ثبت‌نام، CRUD کامل، لینک‌ها، VIP، اعلان‌ها، مدیران، بکاپ و آمار.

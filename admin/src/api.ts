@@ -30,10 +30,16 @@ export class ApiError extends Error {
 
 const FA_ERRORS: Record<string, string> = {
   invalid_credentials: 'نام کاربری یا رمز عبور اشتباه است',
+  bad_credentials: 'نام کاربری یا رمز عبور اشتباه است',
+  account_locked: 'حساب موقتاً قفل شده است؛ ۱۰ دقیقه دیگر تلاش کنید',
   locked: 'حساب موقتاً قفل شده است؛ ۱۰ دقیقه دیگر تلاش کنید',
   unauthorized: 'احراز هویت ناموفق؛ دوباره وارد شوید',
   forbidden: 'دسترسی مجاز نیست',
   not_found: 'مورد یافت نشد',
+  name_required: 'نام را وارد کنید',
+  titleId_required: 'شناسه عنوان نامعتبر است',
+  weak_password: 'رمز عبور باید حداقل ۸ کاراکتر باشد',
+  username_taken: 'این نام کاربری قبلاً استفاده شده است',
   rate_limited: 'تعداد درخواست‌ها بیش از حد مجاز است؛ کمی صبر کنید',
   validation: 'اطلاعات ارسالی نامعتبر است',
   exists: 'این مورد قبلاً ثبت شده است',
@@ -58,7 +64,10 @@ async function request<T>(method: string, path: string, body?: unknown, isForm =
     throw new ApiError(0, 'خطا در ارتباط با سرور؛ اتصال اینترنت را بررسی کنید');
   }
 
-  if (res.status === 401) {
+  // 401 handling:
+  // - on the login endpoint it just means wrong username/password → show real error
+  // - on other endpoints it means an expired/invalid session → force logout
+  if (res.status === 401 && !path.startsWith('/v1/admin/login')) {
     forceLogout();
     throw new ApiError(401, 'نشست شما منقضی شده است؛ دوباره وارد شوید');
   }

@@ -7,10 +7,14 @@ const NAV = [
   { to: '/', label: 'داشبورد', icon: '📊' },
   { to: '/titles', label: 'فیلم‌ها و سریال‌ها', icon: '🎬' },
   { to: '/categories', label: 'دسته‌بندی‌ها', icon: '🗂️' },
-  { to: '/banners', label: 'بنرها', icon: '🖼️' },
+  { to: '/banners', label: 'بنرها و اسلایدر', icon: '🖼️' },
+  { to: '/links', label: 'لینک‌ها و دانلودها', icon: '🔗' },
+  { to: '/vip', label: 'اشتراک و VIP', icon: '👑' },
+  { to: '/notifications', label: 'اطلاع‌رسانی', icon: '🔔' },
   { to: '/users', label: 'کاربران', icon: '👥' },
+  { to: '/admins', label: 'مدیران پنل', icon: '🛡️' },
   { to: '/settings', label: 'تنظیمات', icon: '⚙️' },
-  { to: '/audit', label: 'لاگ امنیتی', icon: '🛡️' },
+  { to: '/audit', label: 'لاگ امنیتی', icon: '📜' },
   { to: '/password', label: 'تغییر رمز', icon: '🔑' },
 ];
 

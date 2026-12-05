@@ -14,3 +14,4 @@ captures/
 .cxx/
 *.apk
 *.aab
+.dev.vars

@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { apiGet, apiPost, faDate, faNum, asList } from '../api';
+import { apiGet, apiPost, apiDelete, faDate, faNum, asList } from '../api';
 import { User } from '../types';
 import { Loading, EmptyState, ConfirmDialog, Badge, inputCls } from '../components/ui';
 import { useToast } from '../toast';
 import { useDebounce } from '../lib/useDebounce';
+
+type Action =
+  | { kind: 'ban' | 'unban'; user: User }
+  | { kind: 'delete'; user: User };
 
 export default function Users() {
   const [users, setUsers] = useState<User[]>([]);
   const [q, setQ] = useState('');
   const debouncedQ = useDebounce(q, 400);
   const [loading, setLoading] = useState(true);
-  const [banTarget, setBanTarget] = useState<{ user: User; action: 'ban' | 'unban' } | null>(null);
+  const [target, setTarget] = useState<Action | null>(null);
   const { toast } = useToast();
 
   const load = (query: string) => {
@@ -26,19 +30,26 @@ export default function Users() {
   }, [debouncedQ]);
 
   const doAction = async () => {
-    if (!banTarget) return;
-    const { user, action } = banTarget;
+    if (!target) return;
+    const { user } = target;
     try {
-      await apiPost(`/v1/admin/users/${user.id}/${action}`);
-      setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, banned: action === 'ban' } : u))
-      );
-      toast(action === 'ban' ? 'کاربر مسدود شد' : 'مسدودی کاربر برداشته شد', 'success');
+      if (target.kind === 'delete') {
+        await apiDelete(`/v1/admin/users/${user.id}`);
+        toast('حساب کاربری حذف شد', 'success');
+      } else {
+        await apiPost(`/v1/admin/users/${user.id}/${target.kind}`);
+        setUsers((prev) =>
+          prev.map((u) => (u.id === user.id ? { ...u, banned: target.kind === 'ban' } : u))
+        );
+        toast(target.kind === 'ban' ? 'کاربر مسدود شد' : 'مسدودی کاربر برداشته شد', 'success');
+      }
     } catch (e: any) {
       toast(e?.message || 'خطا در انجام عملیات', 'error');
     }
-    setBanTarget(null);
+    setTarget(null);
   };
+
+  const isVip = (u: User) => !!u.vipUntil && u.vipUntil > Date.now();
 
   return (
     <div className="space-y-4">
@@ -60,12 +71,14 @@ export default function Users() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-surface">
-          <table className="w-full min-w-[700px] text-sm">
+          <table className="w-full min-w-[850px] text-sm">
             <thead>
               <tr className="border-b border-zinc-800 text-zinc-500">
                 <th className="p-3 text-right font-medium">ایمیل</th>
                 <th className="p-3 text-right font-medium">نام</th>
-                <th className="p-3 text-right font-medium">تاریخ عضویت</th>
+                <th className="p-3 text-right font-medium">تاریخ ثبت‌نام</th>
+                <th className="p-3 text-right font-medium">آخرین فعالیت</th>
+                <th className="p-3 text-center font-medium">اشتراک VIP</th>
                 <th className="p-3 text-center font-medium">وضعیت</th>
                 <th className="p-3 text-center font-medium">عملیات</th>
               </tr>
@@ -78,6 +91,14 @@ export default function Users() {
                   </td>
                   <td className="p-3 font-medium">{u.name || '—'}</td>
                   <td className="p-3 text-zinc-400">{faDate(u.createdAt)}</td>
+                  <td className="p-3 text-zinc-400">{u.lastLogin ? faDate(u.lastLogin) : 'هرگز'}</td>
+                  <td className="p-3 text-center">
+                    {isVip(u) ? (
+                      <Badge tone="green">VIP تا {faDate(u.vipUntil)}</Badge>
+                    ) : (
+                      <Badge>عادی</Badge>
+                    )}
+                  </td>
                   <td className="p-3 text-center">
                     {u.banned ? (
                       <Badge tone="red">مسدود</Badge>
@@ -86,10 +107,10 @@ export default function Users() {
                     )}
                   </td>
                   <td className="p-3">
-                    <div className="flex justify-center">
+                    <div className="flex flex-wrap justify-center gap-2">
                       <button
                         onClick={() =>
-                          setBanTarget({ user: u, action: u.banned ? 'unban' : 'ban' })
+                          setTarget({ kind: u.banned ? 'unban' : 'ban', user: u })
                         }
                         className={`rounded-lg border px-3 py-1.5 text-xs transition ${
                           u.banned
@@ -98,6 +119,12 @@ export default function Users() {
                         }`}
                       >
                         {u.banned ? 'رفع مسدودی' : 'مسدودسازی'}
+                      </button>
+                      <button
+                        onClick={() => setTarget({ kind: 'delete', user: u })}
+                        className="rounded-lg border border-red-900/60 px-3 py-1.5 text-xs text-red-400 transition hover:bg-accent/10"
+                      >
+                        حذف حساب
                       </button>
                     </div>
                   </td>
@@ -112,17 +139,27 @@ export default function Users() {
       )}
 
       <ConfirmDialog
-        open={!!banTarget}
-        title={banTarget?.action === 'ban' ? 'مسدودسازی کاربر' : 'رفع مسدودی'}
-        message={
-          banTarget?.action === 'ban'
-            ? `آیا از مسدودسازی «${banTarget?.user.email}» مطمئن هستید؟ کاربر دیگر نمی‌تواند وارد شود.`
-            : `آیا از رفع مسدودی «${banTarget?.user.email}» مطمئن هستید؟`
+        open={!!target}
+        title={
+          target?.kind === 'ban'
+            ? 'مسدودسازی کاربر'
+            : target?.kind === 'unban'
+            ? 'رفع مسدودی'
+            : 'حذف حساب کاربری'
         }
-        confirmLabel={banTarget?.action === 'ban' ? 'مسدود کن' : 'رفع مسدودی'}
-        danger={banTarget?.action === 'ban'}
+        message={
+          target?.kind === 'ban'
+            ? `آیا از مسدودسازی «${target?.user.email}» مطمئن هستید؟ کاربر دیگر نمی‌تواند وارد شود.`
+            : target?.kind === 'unban'
+            ? `آیا از رفع مسدودی «${target?.user.email}» مطمئن هستید؟`
+            : `آیا از حذف کامل حساب «${target?.user.email}» مطمئن هستید؟ علاقه‌مندی‌ها و اشتراک VIP این کاربر نیز حذف می‌شود و بازگشت‌پذیر نیست.`
+        }
+        confirmLabel={
+          target?.kind === 'ban' ? 'مسدود کن' : target?.kind === 'unban' ? 'رفع مسدودی' : 'حذف کن'
+        }
+        danger={target?.kind !== 'unban'}
         onConfirm={doAction}
-        onCancel={() => setBanTarget(null)}
+        onCancel={() => setTarget(null)}
       />
     </div>
   );

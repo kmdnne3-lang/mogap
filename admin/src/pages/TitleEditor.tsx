@@ -25,6 +25,7 @@ interface LocalEpisode {
   durationMin: number | null;
   subtitle: string;
   sizeMb: number | null;
+  image: string;
   published: boolean;
   sources: LocalSource[];
 }
@@ -51,6 +52,7 @@ function epFromApi(e: any): LocalEpisode {
     durationMin: e.durationMin ?? null,
     subtitle: e.subtitle || '',
     sizeMb: e.sizeMb ?? null,
+    image: e.image || '',
     published: e.published === undefined ? true : !!e.published,
     sources: Array.isArray(e.sources) ? e.sources.map(srcFromApi) : [],
   };
@@ -70,6 +72,15 @@ const emptyTitle = (): Title => ({
   categoryId: null,
   featured: false,
   published: true,
+  country: '',
+  director: '',
+  actors: '',
+  ageRating: '',
+  durationMin: null,
+  trailer: '',
+  subtitles: '',
+  editorPick: false,
+  sortOrder: 0,
 });
 
 const QUALITIES = ['480p', '720p', '1080p', '4K'];
@@ -284,6 +295,7 @@ export default function TitleEditor() {
               durationMin: null,
               subtitle: '',
               sizeMb: null,
+              image: '',
               published: true,
               sources: [],
             },
@@ -431,6 +443,7 @@ export default function TitleEditor() {
     durationMin: ep.durationMin,
     subtitle: ep.subtitle,
     sizeMb: ep.sizeMb,
+    image: ep.image,
     published: ep.published,
     sources: ep.sources.map((s) => ({ quality: s.quality, url: s.url, r2key: s.r2key || undefined })),
   });
@@ -457,6 +470,15 @@ export default function TitleEditor() {
         categoryId: title.categoryId,
         featured: title.featured ? 1 : 0,
         published: title.published ? 1 : 0,
+        country: title.country || '',
+        director: title.director || '',
+        actors: title.actors || '',
+        ageRating: title.ageRating || '',
+        durationMin: title.durationMin ?? 0,
+        trailer: title.trailer || '',
+        subtitles: title.subtitles || '',
+        editorPick: title.editorPick ? 1 : 0,
+        sortOrder: title.sortOrder ?? 0,
       };
 
       let saved: Title & { id: number };
@@ -685,6 +707,95 @@ export default function TitleEditor() {
             </Field>
           </div>
 
+          <Field label="کشور سازنده">
+            <input
+              className={inputCls}
+              value={title.country || ''}
+              onChange={(e) => setField('country', e.target.value)}
+              placeholder="مثال: ایران، آمریکا"
+            />
+          </Field>
+
+          <Field label="رده‌بندی سنی">
+            <select
+              className={inputCls}
+              value={title.ageRating || ''}
+              onChange={(e) => setField('ageRating', e.target.value)}
+            >
+              <option value="">— انتخاب کنید —</option>
+              {['همه سنین', '+۳', '+۷', '+۱۲', '+۱۵', '+۱۸'].map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="مدت زمان (دقیقه)">
+            <input
+              type="number"
+              min="0"
+              className={inputCls}
+              dir="ltr"
+              value={title.durationMin ?? ''}
+              onChange={(e) => setField('durationMin', e.target.value ? Number(e.target.value) : null)}
+            />
+          </Field>
+
+          <Field label="کارگردان">
+            <input
+              className={inputCls}
+              value={title.director || ''}
+              onChange={(e) => setField('director', e.target.value)}
+              placeholder="مثال: اصغر فرهادی"
+            />
+          </Field>
+
+          <div className="md:col-span-2">
+            <Field label="بازیگران" hint="با کاما جدا کنید">
+              <input
+                className={inputCls}
+                value={title.actors || ''}
+                onChange={(e) => setField('actors', e.target.value)}
+                placeholder="بازیگر ۱، بازیگر ۲، ..."
+              />
+            </Field>
+          </div>
+
+          <div className="md:col-span-2">
+            <Field label="لینک تریلر">
+              <input
+                className={inputCls}
+                dir="ltr"
+                value={title.trailer || ''}
+                onChange={(e) => setField('trailer', e.target.value)}
+                placeholder="https://..."
+              />
+            </Field>
+          </div>
+
+          <div className="md:col-span-2">
+            <Field label="زیرنویس‌ها (فارسی و زبان اصلی)" hint="هر لینک در یک خط؛ مثلاً: fa: https://... srt">
+              <textarea
+                className={`${inputCls} min-h-[70px]`}
+                dir="ltr"
+                value={title.subtitles || ''}
+                onChange={(e) => setField('subtitles', e.target.value)}
+                placeholder="fa: https://sub.example.com/movie-fa.srt\nen: https://sub.example.com/movie-en.srt"
+              />
+            </Field>
+          </div>
+
+          <div className="md:col-span-2">
+            <Field label="ترتیب نمایش (برای پیشنهاد سردبیر)" hint="عدد بزرگ‌تر = بالاتر در لیست">
+              <input
+                type="number"
+                className={inputCls}
+                dir="ltr"
+                value={title.sortOrder ?? 0}
+                onChange={(e) => setField('sortOrder', Number(e.target.value) || 0)}
+              />
+            </Field>
+          </div>
+
           <div className="flex items-center gap-8 md:col-span-2">
             <Switch
               checked={!!title.published}
@@ -695,6 +806,11 @@ export default function TitleEditor() {
               checked={!!title.featured}
               onChange={(v) => setField('featured', v)}
               label="ویژه"
+            />
+            <Switch
+              checked={!!title.editorPick}
+              onChange={(v) => setField('editorPick', v)}
+              label="پیشنهاد سردبیر"
             />
           </div>
         </div>
@@ -942,6 +1058,17 @@ function EpisodeEditor({
               dir="ltr"
               value={episode.subtitle}
               onChange={(e) => onPatch({ subtitle: e.target.value })}
+              placeholder="https://..."
+            />
+          </Field>
+        </div>
+        <div className="md:col-span-2">
+          <Field label="تصویر اختصاصی اپیزود">
+            <input
+              className={inputCls}
+              dir="ltr"
+              value={episode.image || ''}
+              onChange={(e) => onPatch({ image: e.target.value })}
               placeholder="https://..."
             />
           </Field>

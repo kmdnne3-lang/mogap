@@ -1,5 +1,5 @@
 // Real E2E test client for MoGap API — implements the exact envelope protocol the Android app uses.
-const BASE = 'https://mogap-api.kmdnne3panel.workers.dev';
+const BASE = process.env.E2E_BASE || 'https://mogap-api.kmdnne3panel.workers.dev';
 import { webcrypto as crypto } from 'node:crypto';
 
 const enc = new TextEncoder();
@@ -166,7 +166,109 @@ async function main() {
   const hdrs = await fetch(`${BASE}/v1/keys`);
   check('security headers', hdrs.headers.get('x-frame-options') === 'DENY' && !!hdrs.headers.get('content-security-policy'));
 
+  // 16. extended title fields round-trip
+  const ext = await (await fetch(`${BASE}/v1/admin/titles/${title.id}`, { method: 'PUT', headers: H, body: JSON.stringify({
+    type: 'movie', name: 'فیلم نمونه تست', nameEn: 'Test Movie', year: 2024, imdb: 7.5, genres: 'اکشن',
+    categoryId: cat.id, published: 1, country: 'ایران', director: 'کارگردان تست', actors: 'بازیگر ۱، بازیگر ۲',
+    ageRating: '+۱۵', durationMin: 120, trailer: 'https://example.com/trailer.mp4',
+    subtitles: 'fa: https://example.com/sub.srt', editorPick: 1, sortOrder: 5
+  }) })).json();
+  check('title extended fields saved', ext.country === 'ایران' && ext.director === 'کارگردان تست' && ext.ageRating === '+۱۵' && ext.editorPick === 1,
+    JSON.stringify({ c: ext.country, a: ext.ageRating }));
+
+  const listAgain = await (await fetch(`${BASE}/v1/admin/titles`, { headers: H })).json();
+  const found = (Array.isArray(listAgain) ? listAgain : listAgain.items || []).find((x) => x.id === title.id);
+  check('titles list camelCase', found && found.nameEn === 'Test Movie' && found.categoryName === 'اکشن', JSON.stringify(found && { n: found.nameEn, c: found.categoryName }));
+
+  // 17. links CRUD + status check
+  const link = await (await fetch(`${BASE}/v1/admin/links`, { method: 'POST', headers: H, body: JSON.stringify({
+    titleId: title.id, kind: 'download', quality: '1080p', sizeMb: 850, server: 'سرور ۱', url: 'https://example.com/video-1080.mp4'
+  }) })).json();
+  check('link create', link && link.id, `id=${link.id}`);
+  const linksList = await (await fetch(`${BASE}/v1/admin/links?titleId=${title.id}`, { headers: H })).json();
+  check('links list', Array.isArray(linksList) && linksList.length === 1 && linksList[0].titleName === 'فیلم نمونه تست');
+  const linkUpd = await (await fetch(`${BASE}/v1/admin/links/${link.id}`, { method: 'PUT', headers: H, body: JSON.stringify({
+    titleId: title.id, kind: 'play', quality: '720p', url: 'https://example.com/video-1080.mp4'
+  }) })).json();
+  check('link update', linkUpd && linkUpd.kind === 'play');
+  const linkChk = await (await fetch(`${BASE}/v1/admin/links/${link.id}/check`, { method: 'POST', headers: H })).json();
+  check('link check endpoint', linkChk && typeof linkChk.status === 'string', `status=${linkChk.status}`);
+
+  // 18. VIP plans CRUD
+  const plan = await (await fetch(`${BASE}/v1/admin/plans`, { method: 'POST', headers: H, body: JSON.stringify({
+    name: 'اشتراک ماهانه', price: 99000, durationDays: 30, description: 'دسترسی کامل'
+  }) })).json();
+  check('plan create', plan && plan.id, `id=${plan.id}`);
+  const plansList = await (await fetch(`${BASE}/v1/admin/plans`, { headers: H })).json();
+  check('plans list', Array.isArray(plansList) && plansList.length === 1 && plansList[0].durationDays === 30);
+
+  // 19. subscription grant + user VIP status
+  const users = await (await fetch(`${BASE}/v1/admin/users`, { headers: H })).json();
+  const testUser = (Array.isArray(users) ? users : []).find((u) => u.email === email);
+  check('admin users list with vip col', !!testUser, `found=${!!testUser}`);
+  const grant = await (await fetch(`${BASE}/v1/admin/subscriptions`, { method: 'POST', headers: H, body: JSON.stringify({
+    userId: testUser.id, planId: plan.id, free: true
+  }) })).json();
+  check('vip grant', grant && grant.ok === true && grant.expiresAt > Date.now());
+  const usersAfter = await (await fetch(`${BASE}/v1/admin/users`, { headers: H })).json();
+  const vipUser = (Array.isArray(usersAfter) ? usersAfter : []).find((u) => u.email === email);
+  check('vip_until visible', vipUser && vipUser.vip_until > Date.now(), `until=${vipUser && vipUser.vip_until}`);
+  const meVip = await envelopePost('/v1/app/me', { token: tok });
+  check('E2E me vipUntil', meVip.data?.data?.user?.vipUntil > Date.now(), JSON.stringify(meVip.data?.data?.user?.vipUntil));
+  const purchases = await (await fetch(`${BASE}/v1/admin/purchases`, { headers: H })).json();
+  check('purchase history entry', Array.isArray(purchases) && purchases.length === 1 && purchases[0].status === 'free');
+
+  // 20. notifications: broadcast + app fetch + delete
+  const notif = await (await fetch(`${BASE}/v1/admin/notifications`, { method: 'POST', headers: H, body: JSON.stringify({
+    title: 'اعلان تست', body: 'متن اعلان', kind: 'new_movie'
+  }) })).json();
+  check('notification broadcast', notif && notif.ok === true);
+  const appNotif = await envelopePost('/v1/app/notifications', { token: tok });
+  check('E2E app notifications', appNotif.data?.ok === true && appNotif.data.data.notifications.length === 1,
+    JSON.stringify(appNotif.data).slice(0, 100));
+  const adminNotifs = await (await fetch(`${BASE}/v1/admin/notifications`, { headers: H })).json();
+  const nid = adminNotifs[0].id;
+  const nDel = await fetch(`${BASE}/v1/admin/notifications/${nid}`, { method: 'DELETE', headers: H });
+  check('notification delete', nDel.status === 200);
+
+  // 21. app plans endpoint
+  const appPlans = await envelopePost('/v1/app/plans', {});
+  check('E2E app plans', appPlans.data?.ok === true && appPlans.data.data.plans.length === 1);
+
+  // 22. admins management
+  const newAdmin = await (await fetch(`${BASE}/v1/admin/admins`, { method: 'POST', headers: H, body: JSON.stringify({
+    username: 'editor1', password: 'EditorPass!23', role: 'editor'
+  }) })).json();
+  check('admin create', newAdmin && newAdmin.id, `id=${newAdmin.id}`);
+  const adminDup = await fetch(`${BASE}/v1/admin/admins`, { method: 'POST', headers: H, body: JSON.stringify({
+    username: 'editor1', password: 'EditorPass!23', role: 'editor' }) });
+  check('admin duplicate rejected', adminDup.status === 400);
+  const adminDel = await fetch(`${BASE}/v1/admin/admins/${newAdmin.id}`, { method: 'DELETE', headers: H });
+  check('admin delete', adminDel.status === 200);
+
+  // 23. backup export
+  const backup = await (await fetch(`${BASE}/v1/admin/backup/export`, { headers: H })).json();
+  check('backup export', backup && Array.isArray(backup.titles) && Array.isArray(backup.plans) && backup.version === 2,
+    `tables=${Object.keys(backup).length}`);
+
+  // 24. extended stats
+  const stats2 = await (await fetch(`${BASE}/v1/admin/stats`, { headers: H })).json();
+  check('stats extended', stats2 && 'downloads' in stats2 && 'vips' in stats2 && Array.isArray(stats2.daily) && Array.isArray(stats2.recentUsers) && stats2.vips === 1,
+    `vips=${stats2.vips}`);
+
+  // 25. app title detail shows extended metadata
+  const detail2 = await envelopePost('/v1/app/title', { id: title.id });
+  check('E2E extended metadata in app', detail2.data?.data?.title?.director === 'کارگردان تست' && detail2.data?.data?.title?.trailer === 'https://example.com/trailer.mp4');
+
   // cleanup test content
+  await fetch(`${BASE}/v1/admin/links/${link.id}`, { method: 'DELETE', headers: H });
+  await fetch(`${BASE}/v1/admin/subscriptions`, { method: 'GET', headers: H }).then(r => r.json()).then(async (subs) => {
+    for (const s of (Array.isArray(subs) ? subs : [])) {
+      if (s.userId === testUser.id) await fetch(`${BASE}/v1/admin/subscriptions/${s.id}`, { method: 'DELETE', headers: H });
+    }
+  });
+  await fetch(`${BASE}/v1/admin/plans/${plan.id}`, { method: 'DELETE', headers: H });
+  await fetch(`${BASE}/v1/admin/users/${testUser.id}`, { method: 'DELETE', headers: H });
   await fetch(`${BASE}/v1/admin/titles/${title.id}`, { method: 'DELETE', headers: H });
   await fetch(`${BASE}/v1/admin/categories/${cat.id}`, { method: 'DELETE', headers: H });
   console.log('cleanup done');
