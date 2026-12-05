@@ -32,17 +32,17 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         error = null
     }
 
-    fun setEmail(value: String) {
+    fun onEmailChange(value: String) {
         email = value
         error = null
     }
 
-    fun setPassword(value: String) {
+    fun onPasswordChange(value: String) {
         password = value
         error = null
     }
 
-    fun setName(value: String) {
+    fun onNameChange(value: String) {
         name = value
         error = null
     }

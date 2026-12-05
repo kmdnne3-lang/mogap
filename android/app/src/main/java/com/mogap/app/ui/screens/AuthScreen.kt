@@ -107,7 +107,7 @@ fun AuthScreen(onAuthed: () -> Unit) {
 
         OutlinedTextField(
             value = vm.email,
-            onValueChange = vm::setEmail,
+            onValueChange = vm::onEmailChange,
             label = { Text("ایمیل") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             singleLine = true,
@@ -119,7 +119,7 @@ fun AuthScreen(onAuthed: () -> Unit) {
 
         OutlinedTextField(
             value = vm.password,
-            onValueChange = vm::setPassword,
+            onValueChange = vm::onPasswordChange,
             label = { Text("رمز عبور") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
