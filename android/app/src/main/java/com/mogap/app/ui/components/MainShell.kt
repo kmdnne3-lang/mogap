@@ -39,10 +39,10 @@ fun MainShell(
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
                 ) {
-                    MainShellTab("home", "خانه", Icons.Filled.Home, currentTab, onTabSelected)
-                    MainShellTab("search", "جست‌وجو", Icons.Filled.Search, currentTab, onTabSelected)
-                    MainShellTab("catalog", "دسته‌بندی", Icons.Filled.GridView, currentTab, onTabSelected)
-                    MainShellTab("profile", "پروفایل", Icons.Filled.Person, currentTab, onTabSelected)
+                    MainShellTab(Modifier.weight(1f), "home", "خانه", Icons.Filled.Home, currentTab, onTabSelected)
+                    MainShellTab(Modifier.weight(1f), "search", "جست‌وجو", Icons.Filled.Search, currentTab, onTabSelected)
+                    MainShellTab(Modifier.weight(1f), "catalog", "دسته‌بندی", Icons.Filled.GridView, currentTab, onTabSelected)
+                    MainShellTab(Modifier.weight(1f), "profile", "پروفایل", Icons.Filled.Person, currentTab, onTabSelected)
                 }
             }
         }
@@ -55,6 +55,7 @@ fun MainShell(
 
 @Composable
 private fun MainShellTab(
+    modifier: Modifier,
     tab: String,
     label: String,
     icon: ImageVector,
@@ -64,8 +65,7 @@ private fun MainShellTab(
     val selected = current == tab
     val tint = if (selected) MogapRed else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .clickable { onSelect(tab) }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
