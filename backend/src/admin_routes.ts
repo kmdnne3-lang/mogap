@@ -1,6 +1,7 @@
 // MoGap ADMIN routes: plain JSON + Bearer JWT, full CRUD, uploads, audit.
 import { Env, ApiError, signJwt, pbkdf2Hash, pbkdf2Verify, verifyJwt } from './crypto';
 import { json, errJson, readJson, intOr, strOr, logAudit, isValidEmail } from './util';
+import { extractFromUrl, Extracted } from './extract';
 
 const ADMIN_TTL = 30 * 24 * 3600; // 30 روز — بدون خروج خودکار
 
@@ -545,6 +546,82 @@ export async function handleAdmin(env: Env, request: Request, url: URL, ip: stri
         await env.DB.prepare('DELETE FROM notifications WHERE id=?').bind(intOr(seg[1])).run();
         return json({ ok: true });
       }
+    }
+
+    // ---------- smart link extraction ----------
+    if (seg[0] === 'extract' && seg.length === 1 && method === 'POST') {
+      const body = await readJson(request);
+      const u = strOr(body.url).trim();
+      if (!/^https?:\/\//i.test(u)) return errJson('bad_url');
+      const extracted = await extractFromUrl(u);
+      await logAudit(env, adminId, 'extract', u.slice(0, 200));
+      return json(extracted);
+    }
+
+    // ---------- import extracted title ----------
+    if (seg[0] === 'import' && seg.length === 1 && method === 'POST') {
+      const body = await readJson(request) as Partial<Extracted> & { categoryId?: number; featured?: boolean; published?: boolean };
+      const name = strOr(body.name).trim();
+      if (!name) return errJson('name_required');
+      const type = strOr(body.type) === 'series' ? 'series' : 'movie';
+      const num = (v: any) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+      const published = body.published === false ? 0 : 1;
+      const featured = body.featured === true ? 1 : 0;
+      const r = await env.DB.prepare(
+        'INSERT INTO titles (type,name,name_en,year,imdb,rating,genres,poster,backdrop,description,category_id,featured,published,country,director,actors,age_rating,duration_min,trailer,subtitles,editor_pick,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      ).bind(type, name.slice(0, 300), strOr(body.nameEn).slice(0, 300), Math.trunc(num(body.year)), num(body.imdb), 0,
+        strOr(body.genres).slice(0, 500), strOr(body.poster).slice(0, 2000), strOr(body.backdrop).slice(0, 2000),
+        strOr(body.description).slice(0, 12000), intOr(body.categoryId, 0) || null, featured, published,
+        strOr(body.country).slice(0, 100), strOr(body.director).slice(0, 300), strOr(body.actors).slice(0, 3000),
+        '', 0, '', '', 0, 0, now, now).run();
+      const titleId = r.meta.last_row_id;
+
+      let epCount = 0, linkCount = 0;
+      const cleanLink = (l: any) => {
+        const url = strOr(l && l.url).trim();
+        if (!/^https?:\/\//i.test(url) || !url.length) return null;
+        return { quality: strOr(l && l.quality).slice(0, 60) || 'اصلی', url: url.slice(0, 1500), r2key: '' };
+      };
+
+      if (type === 'series' && Array.isArray(body.seasons)) {
+        for (const s of body.seasons.slice(0, 60)) {
+          const sNum = Math.max(1, intOr(s && s.number, 1));
+          const sr = await env.DB.prepare('INSERT INTO seasons (title_id,number,name) VALUES (?,?,?)')
+            .bind(titleId, sNum, strOr(s && s.name).slice(0, 200) || `فصل ${sNum}`).run();
+          const seasonId = sr.meta.last_row_id;
+          if (!Array.isArray(s && s.episodes)) continue;
+          const eps = s.episodes.slice(0, 200).map((e: any) => {
+            const ls = (Array.isArray(e && e.links) ? e.links : []).map(cleanLink).filter(Boolean);
+            linkCount += ls.length;
+            return {
+              number: Math.max(1, intOr(e && e.number, 1)),
+              name: strOr(e && e.name).slice(0, 300) || `قسمت ${intOr(e && e.number, 1)}`,
+              sources: ls, sizeMb: Math.max(0, ...ls.map((l: any) => num(l && l.sizeMb))) || 0,
+            };
+          }).filter((e: any) => e.sources.length > 0);
+          if (eps.length) {
+            const stmts = eps.map((e: any) => env.DB.prepare(
+              'INSERT INTO episodes (title_id,season_id,number,name,duration_min,subtitle,size_mb,sources,image,published,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+            ).bind(titleId, seasonId, e.number, e.name, 0, '', e.sizeMb, JSON.stringify(e.sources), '', published, now));
+            for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+            epCount += eps.length;
+          }
+        }
+      } else if (Array.isArray(body.links)) {
+        const ls = body.links.slice(0, 40).map(cleanLink).filter(Boolean);
+        linkCount = ls.length;
+        if (ls.length) {
+          await env.DB.prepare(
+            'INSERT INTO episodes (title_id,season_id,number,name,duration_min,subtitle,size_mb,sources,image,published,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+          ).bind(titleId, null, 1, 'نسخه اصلی', 0, '', Math.max(0, ...ls.map((l: any) => num(l && l.sizeMb))) || 0,
+            JSON.stringify(ls), '', published, now).run();
+          epCount = 1;
+        }
+      }
+
+      await logAudit(env, adminId, 'import_title', `id=${titleId} eps=${epCount} links=${linkCount}`);
+      const row = await getRow(env, 'titles', titleId);
+      return json({ title: titleOut(row), episodes: epCount, links: linkCount });
     }
 
     // ---------- admin accounts management ----------

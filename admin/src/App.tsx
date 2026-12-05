@@ -9,6 +9,7 @@ import Titles from './pages/Titles';
 import TitleEditor from './pages/TitleEditor';
 import Categories from './pages/Categories';
 import Banners from './pages/Banners';
+import Extract from './pages/Extract';
 import Links from './pages/Links';
 import Vip from './pages/Vip';
 import Notifications from './pages/Notifications';
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="categories" element={<Categories />} />
             <Route path="banners" element={<Banners />} />
             <Route path="links" element={<Links />} />
+            <Route path="extract" element={<Extract />} />
             <Route path="vip" element={<Vip />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="users" element={<Users />} />

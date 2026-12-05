@@ -9,6 +9,7 @@ const NAV = [
   { to: '/categories', label: 'دسته‌بندی‌ها', icon: '🗂️' },
   { to: '/banners', label: 'بنرها و اسلایدر', icon: '🖼️' },
   { to: '/links', label: 'لینک‌ها و دانلودها', icon: '🔗' },
+  { to: '/extract', label: 'استخراج لینک', icon: '📥' },
   { to: '/vip', label: 'اشتراک و VIP', icon: '👑' },
   { to: '/notifications', label: 'اطلاع‌رسانی', icon: '🔔' },
   { to: '/users', label: 'کاربران', icon: '👥' },
