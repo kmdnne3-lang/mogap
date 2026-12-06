@@ -1,7 +1,7 @@
 // MoGap ADMIN routes: plain JSON + Bearer JWT, full CRUD, uploads, audit.
 import { Env, ApiError, signJwt, pbkdf2Hash, pbkdf2Verify, verifyJwt } from './crypto';
 import { json, errJson, readJson, intOr, strOr, logAudit, isValidEmail } from './util';
-import { extractFromUrl, Extracted } from './extract';
+import { extractFromUrl, crawlSite, Extracted } from './extract';
 
 const ADMIN_TTL = 30 * 24 * 3600; // 30 روز — بدون خروج خودکار
 
@@ -553,18 +553,49 @@ export async function handleAdmin(env: Env, request: Request, url: URL, ip: stri
       const body = await readJson(request);
       const u = strOr(body.url).trim();
       if (!/^https?:\/\//i.test(u)) return errJson('bad_url');
-      const extracted = await extractFromUrl(u);
+      const extracted = await extractFromUrl(u, strOr(body.cookie));
       await logAudit(env, adminId, 'extract', u.slice(0, 200));
       return json(extracted);
     }
 
+    // ---------- whole-site crawl ----------
+    if (seg[0] === 'extract' && seg.length === 2 && seg[1] === 'crawl' && method === 'POST') {
+      const body = await readJson(request);
+      const u = strOr(body.url).trim();
+      if (!/^https?:\/\//i.test(u)) return errJson('bad_url');
+      const seen = Array.isArray(body.seen)
+        ? body.seen.slice(0, 5000).map((s: any) => strOr(s)).filter((s: string) => /^https?:\/\//i.test(s))
+        : [];
+      const batch = Math.max(1, Math.min(8, intOr(body.batch, 5)));
+      const r = await crawlSite(u, seen, batch, strOr(body.cookie));
+      await logAudit(env, adminId, 'extract_crawl', `${u.slice(0, 200)} items=${r.items.length} next=${r.nextUrl ? 'yes' : 'no'}`);
+      return json(r);
+    }
+
     // ---------- import extracted title ----------
     if (seg[0] === 'import' && seg.length === 1 && method === 'POST') {
-      const body = await readJson(request) as Partial<Extracted> & { categoryId?: number; featured?: boolean; published?: boolean };
+      const body = await readJson(request) as Partial<Extracted> & { categoryId?: number; featured?: boolean; published?: boolean; force?: boolean };
       const name = strOr(body.name).trim();
       if (!name) return errJson('name_required');
       const type = strOr(body.type) === 'series' ? 'series' : 'movie';
       const num = (v: any) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+
+      // duplicate guard (by English name, or Persian name + year) unless force
+      if (body.force !== true) {
+        const nameEn0 = strOr(body.nameEn).trim().toLowerCase();
+        let dup: any = null;
+        if (nameEn0.length > 1) {
+          dup = await env.DB.prepare('SELECT id FROM titles WHERE LOWER(TRIM(name_en))=?').bind(nameEn0).first();
+        }
+        if (!dup && Math.trunc(num(body.year)) > 0) {
+          dup = await env.DB.prepare('SELECT id FROM titles WHERE name=? AND year=?').bind(name, Math.trunc(num(body.year))).first();
+        }
+        if (dup) {
+          const row = await getRow(env, 'titles', dup.id);
+          return json({ already: true, title: titleOut(row), episodes: 0, links: 0 });
+        }
+      }
+
       const published = body.published === false ? 0 : 1;
       const featured = body.featured === true ? 1 : 0;
       const r = await env.DB.prepare(

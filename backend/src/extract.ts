@@ -4,7 +4,7 @@
 import { ApiError } from './crypto';
 import { strOr } from './util';
 
-export interface ExtractedLink { quality: string; url: string; sizeMb: number }
+export interface ExtractedLink { quality: string; url: string; sizeMb: number; gated?: boolean }
 export interface ExtractedEpisode { number: number; name: string; links: ExtractedLink[] }
 export interface ExtractedSeason { number: number; name: string; episodes: ExtractedEpisode[] }
 export interface Extracted {
@@ -125,6 +125,11 @@ function parseEpisodeOnly(s: string): number {
 function cleanTitle(raw: string): string {
   let t = decodeEntities(raw || '').trim();
   t = t.replace(/\s*[|«—–-]\s*[^|«»]*?(دانلود|Download|MoGap| Movie| Series|Film|Serial)[^|«»]*$/i, '');
+  // trailing Persian site name after a dash: "... - دیجی موویز"
+  t = t.replace(/\s*[\-—–|«]\s*[\u0600-\u06FF][\u0600-\u06FF\s‌]{2,40}$/g, '');
+  // subtitle/dub notes: "با زیرنویس فارسی چسبیده و بدون سانسور"
+  t = t.replace(/\s*با\s+(?:زیرنویس|دوبله)[\u0600-\u06FF\s‌0-9]*$/g, '');
+  t = t.replace(/\s*(بدون سانسور|زیرنویس چسبیده)\s*/g, ' ');
   t = t.replace(/^\s*دانلود\s*/i, '');
   t = t.replace(/\s*(با لینک مستقیم|با کیفیت عالی|بی‌نهایت|سریال|فیلم)\s*$/g, '');
   return t.replace(/\s+/g, ' ').trim();
@@ -152,11 +157,16 @@ function guessEnglishName(title: string, html: string): string {
   // 1. explicit (English) in parentheses
   const paren = title.match(/\(([^)]*[A-Za-z]{3,}[^)]*)\)/);
   if (paren && /[A-Za-z]{3,}/.test(paren[1])) return paren[1].trim();
-  // 2. longest run of capitalized words in title
-  const runs = title.match(/(?:[A-Z][\w'’.-]*\s+){1,}[A-Z][\w'’.-]*/g);
+  // 2. longest run of latin words in the title (allow lowercase words),
+  //    dropping the trailing year (2026) or quality tokens (1080p ...)
+  const runs = title.match(/[A-Za-z][\w'’:.\-]*(?:\s+[A-Za-z][\w'’:.\-]*)*/g);
   if (runs && runs.length) {
     const best = runs.sort((a, b) => b.length - a.length)[0].trim();
-    if (best.split(/\s+/).length >= 1 && best.length > 2) return best;
+    const cleaned = best
+      .replace(/\s*(?:19|20)\d{2}\s*$/g, '')
+      .replace(/\s*\d{3,4}p[\w .-]*\s*$/gi, '')
+      .trim();
+    if (cleaned.length > 2) return cleaned;
   }
   // 3. JSON-LD alternateName / name
   const ld = html.match(/"alternateName"\s*:\s*"([^"]{3,80})"/);
@@ -164,28 +174,36 @@ function guessEnglishName(title: string, html: string): string {
   return '';
 }
 
+const NAME_LABELS = 'دانلود|فیلم|سریال|انیمه|انیمیشن|مستند|مینی\s*سریال|زیرنویس|دوبله|کامل|با لینک مستقیم';
+
 function guessPersianName(title: string): string {
   const beforeParen = title.split('(')[0].trim();
-  const fa = beforeParen.match(/[\u0600-\u06FF][\u0600-\u06FF،؛\s‌-]{1,120}/);
-  if (fa && fa[0].trim().length > 1) return fa[0].trim();
+  // remove download/genre labels from the Persian run
+  const stripped = beforeParen.replace(new RegExp('(?:' + NAME_LABELS + ')', 'g'), ' ');
+  const fa = stripped.match(/[\u0600-\u06FF][\u0600-\u06FF،؛\s‌-]{1,120}/);
+  if (fa) {
+    const v = fa[0].replace(/[\s‌\-]+$/, '').trim();
+    if (v.length >= 3) return v;
+  }
   return '';
 }
 
-export async function extractFromUrl(sourceUrl: string): Promise<Extracted> {
+async function fetchHtml(sourceUrl: string, timeoutMs = 20000, cookie = ''): Promise<string> {
   const url = strOr(sourceUrl).trim();
   if (!/^https?:\/\//i.test(url)) throw new ApiError('bad_url', 400);
 
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 20000);
-  let html = '';
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const headers: Record<string, string> = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml',
+    'Accept-Language': 'fa,en;q=0.8',
+  };
+  if (cookie.trim()) headers['Cookie'] = cookie.trim().slice(0, 2000);
   try {
     const res = await fetch(url, {
       signal: ctl.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml',
-        'Accept-Language': 'fa,en;q=0.8',
-      },
+      headers,
       redirect: 'follow',
     });
     if (!res.ok) throw new ApiError('fetch_failed', 502);
@@ -202,17 +220,116 @@ export async function extractFromUrl(sourceUrl: string): Promise<Extracted> {
         parts.push(dec.decode(value, { stream: true }));
         if (total > MAX_HTML) break;
       }
-      html = parts.join('');
-    } else {
-      html = await res.text();
+      return parts.join('');
     }
+    return await res.text();
   } catch (e: any) {
     if (e instanceof ApiError) throw e;
     throw new ApiError('fetch_failed', 502);
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function extractFromUrl(sourceUrl: string, cookie = ''): Promise<Extracted> {
+  const url = strOr(sourceUrl).trim();
+  const html = await fetchHtml(url, 20000, cookie);
   return parseHtml(html, url);
+}
+
+// ---------------- whole-site crawling ----------------
+
+export interface CrawlResult {
+  items: Extracted[];
+  detailUrls: string[];
+  fetched: string[];
+  nextUrl: string | null;
+  scanned: number;
+}
+
+const DETAIL_HINTS = /(\/(download|movie|movies|series|serial|serials|film|tvshows?|tv)\/[^/]{2,}|%d8%af%d8%a7%d9%86%d9%84%d9%88%d8%af)/i;
+const YEAR_SLUG = /\/[a-z0-9\u0600-\u06FF%-]*-\d{4}\/?$/i;
+const EXCLUDE_HINTS = /(\/tag\/|\/tags\/|\/category\/|\/categories\/|\/genres?\/|\/year\/|\/actor\/|\/star\/|\/director\/|\/imdb\/|\/top-|\/best-|\/contact|\/about|\/dmca|\/faq|\/request|\/ads|\/advert|\/subscribe|\/login|\/register|\/account|\/author\/|\/search|\/feed|\/wp-|\/cast|\/members|\/pricing|\.xml|\.css|\.js(\?|$)|\.jpg|\.jpeg|\.png|\.webp|\.gif|\.pdf|mailto:|tel:)/i;
+const PAGE_HINTS = /(\/page\/\d+|[?&]paged=\d+|\/\?page=\d+)/i;
+
+/** Discover movie/series detail pages on a listing page + parse a batch of them. */
+export async function crawlSite(startUrl: string, seen: string[] = [], batch = 5, cookie = ''): Promise<CrawlResult> {
+  const url = strOr(startUrl).trim();
+  const base = new URL(url);
+  const html = await fetchHtml(url, 20000, cookie);
+  const seenSet = new Set(seen.map((s) => s.split('#')[0]));
+
+  const anchorRe = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]{0,400}?)<\/a>/gi;
+  const details: string[] = [];
+  let nextUrl: string | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = anchorRe.exec(html)) !== null) {
+    const tag = m[0];
+    const href = absolute(decodeEntities(m[1]).trim(), url);
+    let u: URL;
+    try { u = new URL(href); } catch { continue; }
+    if (!/^https?:$/.test(u.protocol) || u.host !== base.host) continue;
+    const text = stripTags(m[2]).slice(0, 120);
+    const path = u.pathname + u.search;
+    if (MEDIA_EXT.test(path)) continue;
+
+    // pagination: rel=next, «بعدی», /page/N/, ?paged=N
+    const pageNum = u.pathname.match(/\/page\/(\d+)/i) || u.searchParams.get('paged') || null;
+    const isPageLink = !!pageNum || PAGE_HINTS.test(path);
+    if (isPageLink && !nextUrl) {
+      const relNext = /rel=["']next["']/i.test(tag);
+      const nextText = /بعدی|صفحه.{0,8}بعد|next\s*page|older\s*posts/i.test(text) || relNext;
+      if (nextText || pageNum || relNext) {
+        // prefer a page greater than the current one when detectable
+        const curPage = (base.pathname.match(/\/page\/(\d+)/i) || [])[1];
+        const curQ = base.searchParams.get('paged');
+        nextUrl = href;
+        const pn = pageNum ? parseInt(pageNum, 10) : null;
+        const cur = curPage ? parseInt(curPage, 10) : (curQ ? parseInt(curQ, 10) : null);
+        if (pn != null && cur != null && pn <= cur) nextUrl = null;
+        if (pn != null && cur == null && pn <= 1) nextUrl = null;
+      }
+    }
+
+    if (EXCLUDE_HINTS.test(path)) continue;
+    // a post page = either has a slug after a known section prefix (/series/xxx/),
+    // or ends with a year slug (/clayface-2026/), or the anchor text is a download link
+    const segs = u.pathname.split('/').filter(Boolean);
+    const looksPost = segs.length >= 2 || YEAR_SLUG.test(u.pathname);
+    if (looksPost && (DETAIL_HINTS.test(path) || /دانلود|قسمت|فصل/i.test(text))) {
+      const clean = href.split('#')[0];
+      if (!seenSet.has(clean) && !details.some((d) => d === clean)) details.push(clean);
+    }
+  }
+
+  // also catch JS-built galleries: hrefs in scripts (no anchor text requirement)
+  if (details.length < 3) {
+    const hrefRe = /["'](https?:\/\/[^\s"'<>]+)["']/gi;
+    let h: RegExpExecArray | null;
+    while ((h = hrefRe.exec(html)) !== null) {
+      let u: URL;
+      try { u = new URL(h[1]); } catch { continue; }
+      if (u.host !== base.host) continue;
+      const path = u.pathname;
+      if (MEDIA_EXT.test(path) || EXCLUDE_HINTS.test(path)) continue;
+      if (DETAIL_HINTS.test(path) && !details.some((d) => d === u.toString())) details.push(u.toString());
+      if (details.length >= 40) break;
+    }
+  }
+
+  const toFetch = details.slice(0, Math.max(1, Math.min(8, Math.trunc(batch) || 5)));
+  const results = await Promise.allSettled(toFetch.map((u) => fetchHtml(u, 20000, cookie).then((h) => parseHtml(h, u))));
+  const items: Extracted[] = [];
+  const fetched: string[] = [];
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') {
+      items.push(r.value);
+      fetched.push(toFetch[i]);
+    }
+  });
+
+  await Promise.resolve();
+  return { items, detailUrls: details, fetched, nextUrl, scanned: details.length };
 }
 
 export function parseHtml(html: string, pageUrl: string): Extracted {
@@ -227,16 +344,17 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
   const divM = html.match(/<div[^>]*(?:class|id)=["'][^"']*(?:story|synopsis|description)[^"']*["'][^>]*>([\s\S]{0,3000}?)<\/div>/i);
   const description = descMeta ? decodeEntities(descMeta[1]).trim() : (divM ? stripTags(divM[1]).slice(0, 1200) : '');
 
-  // IMDb rating: JSON-LD, "IMDb : 8.2", "امتیاز : 8.2/10"
+  // IMDb rating: JSON-LD first, then text patterns — never match vote counts
   let imdb = 0;
   const rv = html.match(/"ratingValue"\s*:\s*"([0-9.]+)"/) || html.match(/"ratingValue"\s*:\s*([0-9.]+)/);
-  if (rv) imdb = parseFloat(rv[1]);
+  const rc = html.match(/"ratingCount"\s*:\s*"?(\d+)"?/);
+  if (rv && !(rc && parseInt(rc[1], 10) < 10)) imdb = parseFloat(rv[1]);
   if (!imdb) {
-    const im = toAsciiDigits(lower).match(/imdb[^0-9%]{0,15}(10(?:[.,]\d+)?|[0-9](?:[.,]\d{1,2})?)/i);
+    const im = toAsciiDigits(lower).match(/imdb[^0-9%]{0,15}([0-9][.,]\d{1,2})(?!\d)(?:\s*\/\s*10)?/i);
     if (im) imdb = parseFloat(im[1].replace(',', '.'));
   }
   if (!imdb) {
-    const sc = toAsciiDigits(lower).match(/امتیاز[^0-9%]{0,20}(10(?:[.,]\d+)?|[0-9](?:[.,]\d{1,2})?)/);
+    const sc = toAsciiDigits(lower).match(/امتیاز[^0-9%]{0,20}([0-9][.,]\d{1,2})(?!\d)(?:\s*\/\s*10)?/);
     if (sc) imdb = parseFloat(sc[1].replace(',', '.'));
   }
   if (!(imdb > 0 && imdb <= 10)) imdb = 0;
@@ -273,6 +391,8 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
     const text = stripTags(m[2]);
     if (!MEDIA_EXT.test(href)) continue;
     const abs = absolute(href, pageUrl);
+    // skip trailers — they are not download links
+    if (/trailer|teaser/i.test(abs) || /تریلر/i.test(text)) continue;
     if (seen.has(abs)) continue;
     seen.add(abs);
     const quality = parseQuality(abs, text);
@@ -287,6 +407,7 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
     let u: RegExpExecArray | null;
     while ((u = urlRe.exec(html)) !== null) {
       const abs = u[0];
+      if (/trailer|teaser/i.test(abs)) continue;
       if (seen.has(abs)) continue;
       seen.add(abs);
       const quality = parseQuality(abs, '');
@@ -296,6 +417,31 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
       if (links.length > 200) break;
     }
   }
+
+  // ---- gated download boxes (login/VIP-required sites): keep quality+size, url stays empty
+  const gatedPage = /وارد\s*پنل\s*کاربری|وارد\s*شوید|عضو\s*شوید|login_box|register_box|vip[_-]?row|عضویت ویژه|اشتراک ویژه|کاربران ویژه/.test(html);
+  const capturedQualities = new Set(links.map((l) => l.quality.toLowerCase()));
+  if (gatedPage) {
+    const qRe = /(\d{3,4}p(?:[\w .\-+]{0,35}))(?=[\s<]|$)/g;
+    let q: RegExpExecArray | null;
+    const gatedSeen = new Set<string>();
+    while ((q = qRe.exec(html)) !== null && gatedLinksCount() < 30) {
+      const label = q[1].trim();
+      // skip image dimensions (3000px) and bare summary labels without a release marker
+      if (/^\d{3,4}px[\s\S]*$/i.test(label)) continue;
+      const win = html.slice(q.index, q.index + 600);
+      const size = parseSizeMb(win);
+      // real download rows sit in an <h3> (or carry a size); the page-level
+      // quality summary ("کیفیت : 1080p WEB-DL Full HD") has neither
+      const inHeading = /<h3[^>]*>{0,80}$/.test(html.slice(Math.max(0, q.index - 100), q.index));
+      if (size === 0 && !inHeading) continue;
+      const norm = label.toLowerCase().replace(/\s+/g, ' ');
+      if (gatedSeen.has(norm) || capturedQualities.has(norm)) continue;
+      gatedSeen.add(norm);
+      links.push({ quality: label, url: '', sizeMb: size, gated: true });
+    }
+  }
+  function gatedLinksCount(): number { return links.filter((l) => l.gated).length; }
 
   const isSeries = hasEpisodePattern || /فصل|سریال|season|serial/i.test(title) ||
     (links.length > 0 && links.some((l) => parseSeasonOnly(l.url) > 0));
@@ -309,6 +455,8 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
     let fallbackSeason = 1;
     let fallbackEpisode = 1;
     for (const l of links) {
+      // gated boxes have no episode numbers — never fabricate episodes from them
+      if (l.gated) continue;
       const se = parseSeasonEpisode(l.url) || parseSeasonEpisode(l.url.split('/').pop() || '') || null;
       let s = se ? se.season : parseSeasonOnly(l.url);
       let e = se ? se.episode : 0;
@@ -327,6 +475,8 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
       }));
       seasons.push({ number: s, name: `فصل ${s}`, episodes });
     }
+    // gated quality/size entries are surfaced without episode numbers
+    movieLinks.push(...links.filter((l) => l.gated).slice(0, 30));
   } else {
     // movie: dedupe by quality keeping the first of each
     const qSeen = new Set<string>();
@@ -340,7 +490,7 @@ export function parseHtml(html: string, pageUrl: string): Extracted {
 
   return {
     type: isSeries ? 'series' : 'movie',
-    name: guessPersianName(title) || title,
+    name: guessPersianName(title) || guessEnglishName(title, html) || title,
     nameEn: guessEnglishName(title, html).replace(/[\s._-]*S\d{1,2}(\s?[._-]?E\d{1,3})?[\s._-]*$/i, '').trim(),
     year,
     imdb,

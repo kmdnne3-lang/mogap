@@ -14,6 +14,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+/** A resolved download ready to be handed to ADM (Advanced Download Manager). */
+data class AdmJob(
+    val url: String,
+    val fileName: String,
+    val episode: EpisodeItem,
+    val quality: String?,
+    val titleName: String
+)
+
 class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = Repository.get(app)
@@ -29,6 +38,9 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _downloadState = MutableStateFlow<UiState<String>>(UiState.Idle)
     val downloadState: StateFlow<UiState<String>> = _downloadState
+
+    private val _admState = MutableStateFlow<UiState<AdmJob>>(UiState.Idle)
+    val admState: StateFlow<UiState<AdmJob>> = _admState
 
     var titleId: String = ""
         private set
@@ -103,5 +115,26 @@ class DetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeDownload() {
         _downloadState.value = UiState.Idle
+    }
+
+    /** Resolve the direct link and hand it to the UI so it can launch ADM. */
+    fun downloadWithAdm(episode: EpisodeItem, quality: String?, titleName: String) {
+        if (_admState.value is UiState.Loading) return
+        _admState.value = UiState.Loading
+        viewModelScope.launch {
+            _admState.value = try {
+                val safeName = titleName.ifBlank { "MoGap" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val q = quality?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                val fileName = "$safeName - E${episode.number}$q"
+                val url = repo.resolveDownloadUrl(episode.id, quality)
+                UiState.Success(AdmJob(url, fileName, episode, quality, titleName))
+            } catch (e: Exception) {
+                UiState.Error(friendlyError(e))
+            }
+        }
+    }
+
+    fun consumeAdm() {
+        _admState.value = UiState.Idle
     }
 }

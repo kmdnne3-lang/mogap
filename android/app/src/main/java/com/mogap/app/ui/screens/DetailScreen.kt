@@ -1,5 +1,7 @@
 package com.mogap.app.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -90,7 +92,23 @@ fun DetailScreen(
     val isFavorite by vm.isFavorite.collectAsState()
     val playState by vm.playState.collectAsState()
     val downloadState by vm.downloadState.collectAsState()
+    val admState by vm.admState.collectAsState()
     val context = LocalContext.current
+
+    LaunchedEffect(admState) {
+        when (val a = admState) {
+            is UiState.Success -> {
+                vm.consumeAdm()
+                val job = a.data
+                // 1) hand the link to ADM (Advanced Download Manager, com.dv.adm)
+                // 2) if ADM is not installed, fall back to the internal download manager
+                if (!sendToAdm(context, job.url)) {
+                    vm.download(job.episode, job.quality, job.titleName)
+                }
+            }
+            else -> Unit
+        }
+    }
 
     LaunchedEffect(playState) {
         when (val s = playState) {
@@ -131,6 +149,10 @@ fun DetailScreen(
                         s.data.title.name
                     )
                 },
+                onDownloadAdm = { episode, quality ->
+                    vm.downloadWithAdm(episode, quality, s.data.title.name)
+                },
+                admLoading = admState is UiState.Loading,
                 onOpenTrailer = { url ->
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -150,9 +172,11 @@ private fun DetailContent(
     isFavorite: Boolean,
     playState: UiState<StreamResponse>,
     downloadState: UiState<String>,
+    admLoading: Boolean,
     onToggleFavorite: () -> Unit,
     onPlayEpisode: (EpisodeItem, String?) -> Unit,
     onDownloadEpisode: (EpisodeItem, String?) -> Unit,
+    onDownloadAdm: (EpisodeItem, String?) -> Unit,
     onOpenTrailer: (String) -> Unit,
     onBack: () -> Unit,
     onOpenTitle: (String) -> Unit
@@ -365,6 +389,15 @@ private fun DetailContent(
                     Spacer(Modifier.height(6.dp))
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdmButton(
+                        enabled = !admLoading,
+                        loading = admLoading,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onDownloadAdm(episode, selectedQuality) }
+                    )
+                }
             } else if (data.seasons.isNotEmpty()) {
                 SeriesSection(
                     seasons = data.seasons,
@@ -372,6 +405,7 @@ private fun DetailContent(
                     onSeasonChanged = { selectedSeason = it },
                     onPlayEpisode = onPlayEpisode,
                     onDownloadEpisode = onDownloadEpisode,
+                    onDownloadAdm = onDownloadAdm,
                     titleName = title.name
                 )
             }
@@ -392,6 +426,7 @@ private fun SeriesSection(
     onSeasonChanged: (Int) -> Unit,
     onPlayEpisode: (EpisodeItem, String?) -> Unit,
     onDownloadEpisode: (EpisodeItem, String?) -> Unit,
+    onDownloadAdm: (EpisodeItem, String?) -> Unit,
     titleName: String
 ) {
     Text("فصل‌ها", style = MaterialTheme.typography.titleSmall, color = MogapTextPrimary)
@@ -424,7 +459,8 @@ private fun SeriesSection(
                 EpisodeRow(
                     episode = episode,
                     onPlay = { onPlayEpisode(episode, episode.sources.firstOrNull()?.quality) },
-                    onDownload = { onDownloadEpisode(episode, episode.sources.firstOrNull()?.quality) }
+                    onDownload = { onDownloadEpisode(episode, episode.sources.firstOrNull()?.quality) },
+                    onAdm = { onDownloadAdm(episode, episode.sources.firstOrNull()?.quality) }
                 )
             }
         }
@@ -432,7 +468,7 @@ private fun SeriesSection(
 }
 
 @Composable
-private fun EpisodeRow(episode: EpisodeItem, onPlay: () -> Unit, onDownload: () -> Unit) {
+private fun EpisodeRow(episode: EpisodeItem, onPlay: () -> Unit, onDownload: () -> Unit, onAdm: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -481,8 +517,62 @@ private fun EpisodeRow(episode: EpisodeItem, onPlay: () -> Unit, onDownload: () 
                 modifier = Modifier.size(20.dp)
             )
         }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(MogapRed.copy(alpha = 0.15f))
+                .clickable(onClick = onAdm)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        ) {
+            Text(
+                "ADM",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MogapRed
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         Icon(Icons.Filled.PlayArrow, contentDescription = "پخش", tint = MogapRed)
     }
+}
+
+@Composable
+private fun AdmButton(enabled: Boolean, loading: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MogapRed.copy(alpha = 0.12f),
+            contentColor = MogapRed
+        ),
+        modifier = modifier.height(46.dp),
+        shape = RoundedCornerShape(14.dp),
+        enabled = enabled
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MogapRed, strokeWidth = 2.dp)
+        } else {
+            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("دانلود با ADM", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private const val ADM_PACKAGES = "com.dv.adm"
+
+/** Launch ADM (Advanced Download Manager) with the given direct URL.
+ *  Returns false when ADM is not installed so the caller can fall back. */
+private fun sendToAdm(context: Context, url: String): Boolean {
+    return runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent.setPackage(ADM_PACKAGES))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }.getOrDefault(false)
 }
 
 @Composable

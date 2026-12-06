@@ -114,9 +114,7 @@ class Repository private constructor(private val context: Context) {
 
     /** Resolve a download URL (counts as a download server-side) and enqueue it in DownloadManager. */
     suspend fun startDownload(context: Context, episodeId: String, quality: String?, fileName: String): String {
-        val res = Api.streamToken(episodeId, quality, kind = "download")
-        val url = absoluteUrl(res.url) ?: res.url
-        if (!url.startsWith("http")) throw EnvelopeException("no_source")
+        val url = resolveDownloadUrl(episodeId, quality)
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
         val req = DownloadManager.Request(Uri.parse(url))
             .setTitle(fileName)
@@ -128,6 +126,14 @@ class Repository private constructor(private val context: Context) {
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         dm.enqueue(req)
         if (dir != null) File(dir, "MoGap").mkdirs()
+        return url
+    }
+
+    /** Resolve the direct download URL without starting any download (for ADM / external managers). */
+    suspend fun resolveDownloadUrl(episodeId: String, quality: String?): String {
+        val res = Api.streamToken(episodeId, quality, kind = "download")
+        val url = absoluteUrl(res.url) ?: res.url
+        if (!url.startsWith("http")) throw EnvelopeException("no_source")
         return url
     }
 
